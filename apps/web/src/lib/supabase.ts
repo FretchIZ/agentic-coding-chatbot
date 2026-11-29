@@ -129,3 +129,14 @@ export function onAuthStateChanged(fn: (u: SupabaseUser | null) => void) {
 }
 
 export function getCurrentUser() { return _user; }
+
+export function getAccessToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  return loadSession()?.access_token || null;
+}
+
+export function getAuthHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const token = getAccessToken();
+  if (!token) return { ...extra };
+  return { ...extra, Authorization: `Bearer ${token}` };
+}

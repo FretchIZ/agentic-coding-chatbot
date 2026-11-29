@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import { toast } from 'sonner';
 import { Plus, X, Send, Sparkles, Share2, Download, Terminal, ImageIcon } from 'lucide-react';
 import Markdown from './markdown';
+import { getAuthHeaders } from '@/lib/supabase';
 import type { Conversation, Message } from '@/lib/use-conversations';
 
 interface Props {
@@ -74,11 +75,14 @@ export default function ChatInterface({ conversation, onAddMessage }: Props) {
 
       const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body,
       });
 
-      if (!res.ok) throw new Error(await res.text());
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.error || `Request failed (${res.status})`);
+      }
 
       const isStream = ['text/event-stream', 'text/plain'].some(
         (t) => res.headers.get('Content-Type')?.includes(t),

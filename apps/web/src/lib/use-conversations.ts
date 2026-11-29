@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect } from 'react';
+import { getAccessToken, getAuthHeaders } from '@/lib/supabase';
 
 export interface Message {
   role: 'user' | 'assistant';
@@ -29,22 +30,39 @@ function pickTitle(messages: Message[]): string {
 }
 
 function loadLocal(): Conversation[] {
-  try { const raw = localStorage.getItem(STORAGE_KEY); return raw ? JSON.parse(raw) : []; } catch { return []; }
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
 }
 
 function saveLocal(list: Conversation[]) {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch {}
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+  } catch {}
 }
 
 let dbMode = false;
 
-async function tryDb(): Promise<boolean> {
-  if (dbMode) return true;
+async function fetchDbConversations(): Promise<Conversation[] | null> {
+  if (!getAccessToken()) {
+    dbMode = false;
+    return null;
+  }
   try {
-    const res = await fetch('/api/conversations', { cache: 'no-store' });
-    if (res.ok) { dbMode = true; return true; }
+    const res = await fetch('/api/conversations', {
+      cache: 'no-store',
+      headers: getAuthHeaders(),
+    });
+    if (res.ok) {
+      dbMode = true;
+      return await res.json();
+    }
   } catch {}
-  return false;
+  dbMode = false;
+  return null;
 }
 
 export function useConversations() {
@@ -54,14 +72,10 @@ export function useConversations() {
 
   useEffect(() => {
     (async () => {
-      const useDb = await tryDb();
-      if (useDb) {
-        const res = await fetch('/api/conversations', { cache: 'no-store' });
-        if (res.ok) {
-          const data = await res.json();
-          setList(data);
-          if (data.length > 0) setActiveId(data[data.length - 1].id);
-        }
+      const dbData = await fetchDbConversations();
+      if (dbData) {
+        setList(dbData);
+        if (dbData.length > 0) setActiveId(dbData[dbData.length - 1].id);
       } else {
         const loaded = loadLocal();
         setList(loaded);
@@ -79,10 +93,13 @@ export function useConversations() {
     const existing = list.find((c) => c.id === id);
     if (existing && existing.messages.length > 0) return;
     try {
-      const res = await fetch(`/api/conversations/${id}`, { cache: 'no-store' });
+      const res = await fetch(`/api/conversations/${id}`, {
+        cache: 'no-store',
+        headers: getAuthHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
-        setList((prev) => prev.map((c) => c.id === id ? { ...c, messages: data.messages || [] } : c));
+        setList((prev) => prev.map((c) => (c.id === id ? { ...c, messages: data.messages || [] } : c)));
       }
     } catch {}
   }, [list]);
@@ -94,12 +111,23 @@ export function useConversations() {
 
     if (dbMode) {
       try {
-        const res = await fetch('/api/conversations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'New Chat' }) });
-        if (res.ok) { const data = await res.json(); conv.id = data.id; }
+        const res = await fetch('/api/conversations', {
+          method: 'POST',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ title: 'New Chat' }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          conv.id = data.id;
+        }
       } catch {}
     }
 
-    setList((prev) => { const next = [...prev, conv]; if (!dbMode) saveLocal(next); return next; });
+    setList((prev) => {
+      const next = [...prev, conv];
+      if (!dbMode) saveLocal(next);
+      return next;
+    });
     setActiveId(conv.id);
     return conv.id;
   }, []);
@@ -116,7 +144,11 @@ export function useConversations() {
       if (idx === -1) return prev;
       currentId = prev[idx].id;
       const updated = [...prev];
-      const conv = { ...updated[idx], messages: [...updated[idx].messages, msg], updatedAt: new Date().toISOString() };
+      const conv = {
+        ...updated[idx],
+        messages: [...updated[idx].messages, msg],
+        updatedAt: new Date().toISOString(),
+      };
       if (conv.title === 'New Chat') conv.title = pickTitle(conv.messages);
       updated[idx] = conv;
       if (!dbMode) saveLocal(updated);
@@ -124,17 +156,36 @@ export function useConversations() {
     });
     if (dbMode && currentId) {
       try {
-        await fetch(`/api/conversations/${currentId}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role: msg.role, content: msg.content }) });
+        await fetch(`/api/conversations/${currentId}/messages`, {
+          method: 'POST',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ role: msg.role, content: msg.content }),
+        });
         if (pickTitle([msg]) !== 'New Chat') {
-          await fetch(`/api/conversations/${currentId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: pickTitle([msg]) }) });
+          await fetch(`/api/conversations/${currentId}`, {
+            method: 'PATCH',
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ title: pickTitle([msg]) }),
+          });
         }
       } catch {}
     }
   }, [activeId]);
 
   const remove = useCallback(async (id: string) => {
-    if (dbMode) { try { await fetch(`/api/conversations/${id}`, { method: 'DELETE' }); } catch {} }
-    setList((prev) => { const next = prev.filter((c) => c.id !== id); if (!dbMode) saveLocal(next); return next; });
+    if (dbMode) {
+      try {
+        await fetch(`/api/conversations/${id}`, {
+          method: 'DELETE',
+          headers: getAuthHeaders(),
+        });
+      } catch {}
+    }
+    setList((prev) => {
+      const next = prev.filter((c) => c.id !== id);
+      if (!dbMode) saveLocal(next);
+      return next;
+    });
     if (activeId === id) setActiveId(list.find((c) => c.id !== id)?.id || null);
   }, [activeId, list]);
 

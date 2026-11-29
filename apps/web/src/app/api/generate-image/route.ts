@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { guardApiRoute } from '@/lib/api-guard';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -6,6 +7,9 @@ export const runtime = 'nodejs';
 const FREE_API = 'https://image.pollinations.ai/prompt';
 
 export async function POST(req: Request) {
+  const guard = await guardApiRoute(req, { bucket: 'generate-image', limit: 10 });
+  if ('response' in guard) return guard.response;
+
   try {
     const { prompt, width = 1024, height = 1024, model } = await req.json();
 
@@ -20,7 +24,9 @@ export async function POST(req: Request) {
     const imageUrl = `${FREE_API}/${encoded}?${params}`;
 
     const imgRes = await fetch(imageUrl);
-    if (!imgRes.ok) throw new Error(`Image API error: ${imgRes.status}`);
+    if (!imgRes.ok) {
+      return NextResponse.json({ error: 'Image generation provider unavailable.' }, { status: 502 });
+    }
 
     const buffer = Buffer.from(await imgRes.arrayBuffer());
     const base64 = buffer.toString('base64');
@@ -34,6 +40,6 @@ export async function POST(req: Request) {
       height,
     });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return NextResponse.json({ error: err.message || 'Image generation failed' }, { status: 500 });
   }
 }

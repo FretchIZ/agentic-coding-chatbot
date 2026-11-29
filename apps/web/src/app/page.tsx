@@ -1,7 +1,5 @@
 import Link from 'next/link';
 
-export const dynamic = 'force-dynamic';
-
 const features = [
   { title: 'Smart Chat', desc: 'Powered by Mistral AI with real-time streaming responses', icon: '💬' },
   { title: 'Code Execution', desc: 'Run terminal commands and edit files directly from chat', icon: '⚡' },
@@ -9,7 +7,7 @@ const features = [
   { title: 'File Upload', desc: 'Attach images, PDFs, video, and code files', icon: '📎' },
 ];
 
-export default async function HomePage() {
+export default function HomePage() {
   return (
     <div className="flex min-h-screen flex-col">
       <div className="fixed inset-0 overflow-hidden pointer-events-none -z-10">
