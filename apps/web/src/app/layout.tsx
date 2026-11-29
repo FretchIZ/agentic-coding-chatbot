@@ -5,8 +5,6 @@ import { Providers } from '@/providers';
 import { ThemeProvider } from '@/components/theme-provider';
 import ThemeToggle from '@/components/theme-toggle';
 
-export const dynamic = 'force-dynamic';
-
 export const metadata: Metadata = {
   title: 'Sai.ai',
   description: 'AI-powered coding tools',

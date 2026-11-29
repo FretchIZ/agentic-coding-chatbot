@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import express, { Router } from 'express';
 import { createClient } from 'redis';
 import { getPrisma } from '@codeagent/database';
@@ -12,6 +13,26 @@ import {
   AuthenticatedRequest,
 } from '@codeagent/shared';
 import { logAudit, hasProjectAccess } from '@codeagent/shared';
+
+function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
+
+function verifyPassword(password: string, storedHash: string): boolean {
+  const parts = storedHash.split(':');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const [, salt, keyHex] = parts;
+  const derived = crypto.scryptSync(password, salt, 64);
+  const storedKey = Buffer.from(keyHex, 'hex');
+  if (derived.length !== storedKey.length) return false;
+  return crypto.timingSafeEqual(derived, storedKey);
+}
+
+function generateSessionToken(): string {
+  return crypto.randomBytes(32).toString('hex');
+}
 
 const redis = createClient({
   url: process.env.REDIS_URL || 'redis://localhost:6379',
@@ -53,8 +74,7 @@ router.post(
         throw new AppError(409, 'USER_EXISTS', 'Email already registered');
       }
 
-      // Hash password (in production, use bcrypt)
-      const passwordHash = Buffer.from(password).toString('base64');
+      const passwordHash = hashPassword(password);
 
       // Create user
       const user = await prisma.user.create({
@@ -64,7 +84,7 @@ router.post(
           passwordHash,
           sessions: {
             create: {
-              token: Buffer.from(Math.random().toString()).toString('hex'),
+              token: generateSessionToken(),
               expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
             },
           },
@@ -112,12 +132,11 @@ router.post(
     try {
       const { email, password } = req.body;
 
-      // Find user (in production, verify password hash properly)
       const user = await prisma.user.findUnique({
         where: { email },
       });
 
-      if (!user || !user.passwordHash) {
+      if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash)) {
         throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
       }
 
@@ -125,7 +144,7 @@ router.post(
       const session = await prisma.session.create({
         data: {
           userId: user.id,
-          token: Buffer.from(Math.random().toString()).toString('hex'),
+          token: generateSessionToken(),
           expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
           ipAddress: req.ip,
           userAgent: req.headers['user-agent'],
@@ -465,13 +484,15 @@ router.post(
  * POST /webhooks/:webhookId/verify
  * Verify webhook signature
  */
-function verifyWebhookSignature(payload: string, signature: string, secret: string): boolean {
-  const crypto = require('crypto');
-  const hash = crypto
+function verifyWebhookSignature(payload: string, signature: string | undefined, secret: string): boolean {
+  if (!signature || typeof signature !== 'string') return false;
+  const expected = crypto
     .createHmac('sha256', secret)
     .update(payload)
-    .digest('hex');
-  return hash === signature;
+    .digest();
+  const provided = Buffer.from(signature, 'hex');
+  if (expected.length !== provided.length) return false;
+  return crypto.timingSafeEqual(expected, provided);
 }
 
 /**

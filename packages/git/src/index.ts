@@ -40,8 +40,8 @@ export class SimpleGitProvider implements GitProvider {
   }
 
   private async run(args: string[]): Promise<string> {
-    const { execSync } = require('child_process');
-    return execSync(`git ${args.join(' ')}`, { cwd: this.repoPath, encoding: 'utf-8' });
+    const { execFileSync } = require('child_process');
+    return execFileSync('git', args, { cwd: this.repoPath, encoding: 'utf-8' });
   }
 
   async status(): Promise<{ branch: string; files: GitFile[]; ahead: number; behind: number }> {
@@ -67,11 +67,11 @@ export class SimpleGitProvider implements GitProvider {
   }
 
   async add(files?: string[]): Promise<void> {
-    await this.run(['add', files ? files.join(' ') : '.']);
+    await this.run(['add', '--', ...(files && files.length > 0 ? files : ['.'])]);
   }
 
   async commit(message: string): Promise<GitCommit> {
-    await this.run(['commit', '-m', `"${message.replace(/"/g, '\\"')}"`]);
+    await this.run(['commit', '-m', message]);
     const log = await this.log(1);
     return log[0];
   }
@@ -88,7 +88,7 @@ export class SimpleGitProvider implements GitProvider {
 
   async diff(file?: string): Promise<GitDiff[]> {
     const args = ['diff', '--numstat'];
-    if (file) args.push(file);
+    if (file) args.push('--', file);
     const output = (await this.run(args)).trim();
     if (!output) return [];
     return output.split('\n').map((line: string) => {

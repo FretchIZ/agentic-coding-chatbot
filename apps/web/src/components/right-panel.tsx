@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { PanelRightClose, PanelRight, FolderTree, FileText, Folder, FolderOpen, Loader2 } from 'lucide-react';
+import { getAuthHeaders } from '@/lib/supabase';
 
 interface DirEntry {
   name: string;
@@ -64,9 +65,11 @@ export default function RightPanel({ open, onToggle }: Props) {
     (async () => {
       setLoading(true);
       try {
-        const res = await fetch('/api/codebase-tree');
-        const data = await res.json();
-        if (data.error) setError(data.error);
+        const res = await fetch('/api/codebase-tree', {
+          headers: getAuthHeaders(),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.error) setError(data.error || `Request failed (${res.status})`);
         else setTree(data.tree);
       } catch (e: any) {
         setError(e.message);

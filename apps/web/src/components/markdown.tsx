@@ -107,14 +107,34 @@ function latexToPlain(text: string): string {
 }
 
 function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function sanitizeImageUrl(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return escapeHtml(parsed.toString());
+    }
+  } catch {}
+  return null;
 }
 
 function renderInline(text: string): string {
   let r = escapeHtml(text);
   r = r.replace(/\*\*(.+?)\*\*/g, '$1');
   r = r.replace(/`(.+?)`/g, '<code class="rounded-lg bg-muted px-1.5 py-0.5 text-xs font-mono shadow-sm">$1</code>');
-  r = r.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img src="$2" alt="$1" class="max-w-full rounded-xl my-2 shadow-sm" loading="lazy" />');
+  r = r.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_match, alt: string, url: string) => {
+    const safeUrl = sanitizeImageUrl(url.replace(/&amp;/g, '&'));
+    if (!safeUrl) return alt;
+    return `<img src="${safeUrl}" alt="${alt}" class="max-w-full rounded-xl my-2 shadow-sm" loading="lazy" />`;
+  });
   return r.replace(/\n/g, '<br/>');
 }
 
@@ -158,7 +178,11 @@ export default function Markdown({ content }: { content: string }) {
     const line = lines[i];
     if (line.startsWith('```')) {
       if (!inCode) { flushText(); inCode = true; codeLang = line.slice(3).trim(); codeBuf = []; }
-      else { blocks.push(`<pre class="mb-3 overflow-x-auto rounded-xl border bg-muted/80 p-4 text-xs font-mono leading-relaxed shadow-sm backdrop-blur-sm"><code class="${codeLang ? 'language-' + escapeHtml(codeLang) : ''}">${escapeHtml(codeBuf.join('\n'))}</code></pre>`); inCode = false; }
+      else {
+        const safeLang = codeLang.replace(/[^a-zA-Z0-9_-]/g, '');
+        blocks.push(`<pre class="mb-3 overflow-x-auto rounded-xl border bg-muted/80 p-4 text-xs font-mono leading-relaxed shadow-sm backdrop-blur-sm"><code class="${safeLang ? 'language-' + safeLang : ''}">${escapeHtml(codeBuf.join('\n'))}</code></pre>`);
+        inCode = false;
+      }
       continue;
     }
     if (inCode) { codeBuf.push(line); continue; }
@@ -191,7 +215,7 @@ function renderTable(rows: string[]): string {
   const h = parseRow(rows[0]);
   const b = rows.slice(2).filter((r) => r.startsWith('|')).map(parseRow);
   let html = '<div class="overflow-x-auto mb-3"><table class="min-w-full text-sm border-separate border-spacing-0 rounded-xl border bg-muted/50 shadow-sm">';
-  html += '<thead><tr>' + h.map((c) => `<th class="border-b border-muted-foreground/20 bg-muted px-3 py-2 text-left font-medium first:rounded-tl-xl last:rounded-tr-xl">${c}</th>`).join('') + '</tr></thead>';
-  if (b.length > 0) html += '<tbody>' + b.map((r) => '<tr>' + r.map((c) => `<td class="border-b border-muted-foreground/10 px-3 py-2 last:border-b-0">${c}</td>`).join('') + '</tr>').join('') + '</tbody>';
+  html += '<thead><tr>' + h.map((c) => `<th class="border-b border-muted-foreground/20 bg-muted px-3 py-2 text-left font-medium first:rounded-tl-xl last:rounded-tr-xl">${renderInline(c)}</th>`).join('') + '</tr></thead>';
+  if (b.length > 0) html += '<tbody>' + b.map((r) => '<tr>' + r.map((c) => `<td class="border-b border-muted-foreground/10 px-3 py-2 last:border-b-0">${renderInline(c)}</td>`).join('') + '</tr>').join('') + '</tbody>';
   return html + '</table></div>';
 }
