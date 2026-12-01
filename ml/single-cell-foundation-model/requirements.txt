@@ -1,0 +1,7 @@
+anndata>=0.10.0
+numpy>=1.26.0
+pandas>=2.1.0
+scanpy>=1.10.0
+scikit-learn>=1.4.0
+scipy>=1.11.0
+torch>=2.2.0
