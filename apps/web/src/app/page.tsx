@@ -21,8 +21,8 @@ export default async function HomePage() {
       <header className="border-b bg-background/80 backdrop-blur-md sticky top-0 z-40">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-8">
           <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="h-8 w-8 rounded-xl bg-primary flex items-center justify-center text-primary-foreground font-bold text-sm transition-transform group-hover:scale-105">B</div>
-            <span className="text-xl font-bold">BioSai.ai</span>
+            <div className="h-8 w-8 rounded-xl bg-primary flex items-center justify-center text-primary-foreground font-bold text-sm transition-transform group-hover:scale-105">N</div>
+            <span className="text-xl font-bold">Nesteir</span>
           </Link>
           <nav className="flex items-center gap-3">
             <Link href="/sign-in" className="btn-ghost h-9 px-4 text-sm">Sign In</Link>
@@ -76,7 +76,7 @@ export default async function HomePage() {
       </main>
 
       <footer className="border-t py-6 text-center text-xs text-muted-foreground">
-        BioSai.ai &mdash; Educational Human Single-Cell &amp; Multi-Cell Biology Assistant (Healthy Human Data Scope Only)
+        Nesteir &mdash; Educational Human Single-Cell &amp; Multi-Cell Biology Assistant (Healthy Human Data Scope Only)
       </footer>
     </div>
   );

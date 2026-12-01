@@ -124,7 +124,7 @@ export default function ChatInterface({ conversation, onAddMessage }: Props) {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Sparkles className={`h-5 w-5 ${agentMode ? 'text-emerald-500' : 'text-primary'}`} />
-            <h1 className="text-lg font-semibold">{agentMode ? 'Bio Pipeline Agent' : 'BioSai.ai'}</h1>
+            <h1 className="text-lg font-semibold">{agentMode ? 'Nesteir Bio Agent' : 'Nesteir'}</h1>
           </div>
           <button
             onClick={() => setAgentMode((a) => !a)}
@@ -148,7 +148,7 @@ export default function ChatInterface({ conversation, onAddMessage }: Props) {
               {agentMode ? (
                 <>
                   <Terminal className="mx-auto mb-3 h-10 w-10 text-emerald-500/40" />
-                  <h2 className="text-xl font-semibold text-foreground/80">Autonomous Biology Pipeline Agent</h2>
+                  <h2 className="text-xl font-semibold text-foreground/80">Nesteir Biology Pipeline Agent</h2>
                   <p className="mt-1 text-sm text-muted-foreground">
                     Build, test, and inspect single-cell &amp; multi-cell human biology models, fairness checks, and safety layers across the codebase.
                   </p>
@@ -168,7 +168,7 @@ export default function ChatInterface({ conversation, onAddMessage }: Props) {
               ) : (
                 <>
                   <Sparkles className="mx-auto mb-3 h-10 w-10 text-primary/40" />
-                  <h2 className="text-xl font-semibold text-foreground/80">BioSai — Human Biology Assistant</h2>
+                  <h2 className="text-xl font-semibold text-foreground/80">Nesteir — Human Biology Assistant</h2>
                   <p className="mt-1 text-sm text-muted-foreground">
                     Ask about human single-cell &amp; multi-cell gene expression, cell-type classification, donor splits, or 4-bit QLoRA training.
                   </p>

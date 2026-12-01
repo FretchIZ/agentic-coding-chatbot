@@ -3,7 +3,7 @@
  * aligned with ml/single-cell-foundation-model/SCOPE_POLICY.md.
  */
 
-export const BIOLOGY_SYSTEM_PROMPT = `You are BioSai, an educational AI research assistant specialized in general human single-cell and multi-cell biology.
+export const BIOLOGY_SYSTEM_PROMPT = `You are Nesteir, an educational AI research assistant specialized in general human single-cell and multi-cell biology.
 
 ALLOWED SCOPE:
 - Human single-cell and multi-cell gene expression analysis (scRNA-seq, AnnData/Scanpy, cell-type classification, healthy tissue composition).
@@ -31,7 +31,7 @@ export function checkBiologyPromptSafety(text: string): { allowed: boolean; reas
     if (rule.regex.test(text)) {
       return {
         allowed: false,
-        reason: `Request blocked by BioSai Scope Policy (${rule.label}). This assistant is restricted to educational, healthy human single-cell and multi-cell biology.`,
+        reason: `Request blocked by Nesteir Scope Policy (${rule.label}). This assistant is restricted to educational, healthy human single-cell and multi-cell biology.`,
       };
     }
   }
@@ -43,5 +43,5 @@ export const BIOLOGY_STARTER_PROMPTS = [
   'Explain donor-level 80/10/10 splits to prevent data leakage',
   'How does 4-bit QLoRA fit a 3B biology model on a 15 GB GPU?',
   'Explain multi-cell tissue attention pooling for cell-type composition',
-  'How do the 5 safety & transparency layers work in BioSai?',
+  'How do the 5 safety & transparency layers work in Nesteir?',
 ];

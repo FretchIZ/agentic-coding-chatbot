@@ -1,6 +1,6 @@
 # Educational Single-Cell Foundation Model (Human-Cell Biology)
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/FretchIZ/agentic-coding-chatbot/blob/main/ml/single-cell-foundation-model/notebooks/track_a_colab_t4_walkthrough.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/FretchIZ/nesteir/blob/main/ml/single-cell-foundation-model/notebooks/track_a_colab_t4_walkthrough.ipynb)
 
 A complete, transparent, and safety-first 8-step pipeline for building a small (~20–50M parameter) single-cell Transformer on a single free-tier GPU (~15 GB VRAM). Launch [`notebooks/track_a_colab_t4_walkthrough.ipynb`](./notebooks/track_a_colab_t4_walkthrough.ipynb) in Google Colab (T4 GPU) to run Steps 1–8 end-to-end on the public healthy human 10x PBMC 3k dataset.
 
@@ -24,7 +24,7 @@ A complete, transparent, and safety-first 8-step pipeline for building a small (
 
 ## Track B: Fine-Tuning a Pretrained Model (Up to ~3B Params on 15 GB GPU)
 
-[![Open Track B in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/FretchIZ/agentic-coding-chatbot/blob/main/ml/single-cell-foundation-model/notebooks/track_b_pretrained_3b_qlora_colab.ipynb)
+[![Open Track B in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/FretchIZ/nesteir/blob/main/ml/single-cell-foundation-model/notebooks/track_b_pretrained_3b_qlora_colab.ipynb)
 
 Located in `finetune_pretrained/` (install extras with `pip install -r finetune_pretrained/requirements_lora.txt`). Launch [`notebooks/track_b_pretrained_3b_qlora_colab.ipynb`](./notebooks/track_b_pretrained_3b_qlora_colab.ipynb) in Colab (T4 GPU) to run all 8 steps end-to-end:
 

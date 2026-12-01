@@ -1,11 +1,13 @@
-# codeagent
+# Nesteir
 
-AI-powered coding agent platform. Multi-agent orchestration for software development.
+Educational AI assistant and foundation model platform for healthy human single-cell and multi-cell biology.
 
 ## Structure
 
 ```
-codeagent/
+nesteir/
+├── ml/
+│   └── single-cell-foundation-model/  # Track A, Track B (3B QLoRA), Multi-Cell & 5-Layer Safety Gateway
 ├── apps/
 │   ├── web/         # Next.js 15 frontend
 │   ├── api/         # Backend API
