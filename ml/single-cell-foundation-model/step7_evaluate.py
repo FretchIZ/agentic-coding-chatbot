@@ -121,12 +121,31 @@ def main() -> None:
     print(f"  Logistic Regression Baseline Macro-F1: {base_macro_f1:.4f}")
     print(f"  Single-Cell Transformer Macro-F1:      {tf_macro_f1:.4f}")
 
-    fairness_report(
+    fairness_summary = fairness_report(
         test_ad_valid.obs,
         y_true,
         y_pred,
         group_cols=["sex", "age", "development_stage", "tissue", "donor_id"],
     )
+
+    subgroup_gaps = {}
+    for col, group_scores in fairness_summary.items():
+        if group_scores:
+            vals = list(group_scores.values())
+            subgroup_gaps[col] = round(max(vals) - min(vals), 4)
+
+    metrics_payload = {
+        "held_out_donor_macro_f1_transformer": round(float(tf_macro_f1), 4),
+        "held_out_donor_macro_f1_baseline": round(float(base_macro_f1), 4),
+        "unseen_dataset_macro_f1_transformer": None,
+        "subgroup_macro_f1": fairness_summary,
+        "subgroup_max_min_gap": subgroup_gaps,
+        "num_test_cells": int(len(y_true)),
+        "num_classes": int(len(id2label)),
+    }
+    with open("eval_metrics.json", "w", encoding="utf-8") as f:
+        json.dump(metrics_payload, f, indent=2, sort_keys=True)
+    print("\nSaved structured evaluation & fairness report to eval_metrics.json")
 
 
 if __name__ == "__main__":

@@ -7,3 +7,4 @@ gene_vocab.json
 label_map.json
 checkpoints/
 logs/
+eval_metrics.json

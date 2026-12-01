@@ -28,7 +28,7 @@ jobs:
 
       - name: Verify Python syntax across Track A & Track B
         run: |
-          python3 -m py_compile step*.py review_cli.py finetune_pretrained/step*.py tests/*.py
+          python3 -m py_compile step*.py review_cli.py generate_model_card.py finetune_pretrained/step*.py tests/*.py
 
       - name: Run safety, transparency, memory-plan, and adapter-packaging tests
         run: |
