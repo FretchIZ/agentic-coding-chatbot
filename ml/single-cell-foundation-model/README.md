@@ -20,16 +20,19 @@ A complete, transparent, and safety-first 8-step pipeline for building a small (
 
 ## Track B: Fine-Tuning a Pretrained Model (Up to ~3B Params on 15 GB GPU)
 
-Located in `finetune_pretrained/` (install extras with `pip install -r finetune_pretrained/requirements_lora.txt`):
+[![Open Track B in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/FretchIZ/agentic-coding-chatbot/blob/main/ml/single-cell-foundation-model/notebooks/track_b_pretrained_3b_qlora_colab.ipynb)
+
+Located in `finetune_pretrained/` (install extras with `pip install -r finetune_pretrained/requirements_lora.txt`). Launch [`notebooks/track_b_pretrained_3b_qlora_colab.ipynb`](./notebooks/track_b_pretrained_3b_qlora_colab.ipynb) in Colab (T4 GPU) to run all 8 steps end-to-end:
 
 | Step | File | Purpose |
 | :--- | :--- | :--- |
-| 1 | `finetune_pretrained/step1_choose_base_model.py` | Open-license & documented training-scope model-card validator |
+| 1 | `finetune_pretrained/step1_choose_base_model.py` | Open-license & documented training-scope model-card validator (up to 3B) |
 | 2 | `finetune_pretrained/step2_memory_planner.py` | 4-bit QLoRA + gradient checkpointing VRAM estimator (~15 GB GPU) |
 | 3 | `finetune_pretrained/step3_prepare_non_overlapping_data.py` | Pretraining-overlap guard + donor-level 80/10/10 split |
 | 4 | `finetune_pretrained/step4_align_vocabulary.py` | Gene symbol/Ensembl alignment & rank ordering to base model vocab |
 | 5 | `finetune_pretrained/step5_lora_finetune.py` | 4-bit NF4 + LoRA fine-tuning with checkpointing and early stopping |
-| 6–7 | Reuses `step7_evaluate.py` & `step8_safety_gateway.py` | Macro-F1, fairness, baseline comparison, and 5-layer runtime safety |
+| 6 | `finetune_pretrained/step6_evaluate_lora.py` | Macro-F1, per-class, confusion matrix, baseline comparison & subgroup fairness |
+| 7 | Reuses `step8_safety_gateway.py` & `review_cli.py` | 5-layer runtime safety, audit logging & human review queue |
 | 8 | `finetune_pretrained/step8_release_adapter.py` | Versioned, SHA-256 checksummed **adapter-only** release bundler |
 
 ## Governance & Transparency

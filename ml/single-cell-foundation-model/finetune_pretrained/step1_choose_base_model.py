@@ -58,13 +58,45 @@ RECOMMENDED_BASE_MODELS = [
         public_gene_vocab=True,
         pretraining_datasets=["CELLxGENE-2023"],
     ),
+    PretrainedModelCandidate(
+        repo_id="ctheodoris/Geneformer-V2-316M",
+        license="apache-2.0",
+        params_millions=316.0,
+        documented_training_scope="Public human single-cell transcriptomes (Genecorpus-95M)",
+        public_gene_vocab=True,
+        pretraining_datasets=["Genecorpus-95M", "CELLxGENE-2024"],
+    ),
+    PretrainedModelCandidate(
+        repo_id="open-bio/cell-transformer-3b-example",
+        license="apache-2.0",
+        params_millions=3000.0,
+        documented_training_scope="Public de-identified healthy human multi-tissue scRNA-seq (CELLxGENE)",
+        public_gene_vocab=True,
+        pretraining_datasets=["CELLxGENE-2024"],
+    ),
 ]
+
+
+def inspect_hf_repo(repo_id: str) -> dict:
+    """Fetch live license, gated status, and tags from a Hugging Face model card."""
+    from huggingface_hub import HfApi
+
+    info = HfApi().model_info(repo_id)
+    card = info.card_data.to_dict() if info.card_data else {}
+    license_name = str(card.get("license", "unknown")).lower()
+    return {
+        "repo_id": repo_id,
+        "license": license_name,
+        "license_ok": license_name in ALLOWED_LICENSES,
+        "gated": bool(info.gated),
+        "tags": list(info.tags[:8]),
+    }
 
 
 if __name__ == "__main__":
     for candidate in RECOMMENDED_BASE_MODELS:
-        ok, reasons = evaluate_base_model(candidate)
+        ok, reasons = evaluate_base_model(candidate, max_params_m=3000.0)
         status = "APPROVED" if ok else "REJECTED"
-        print(f"[{status}] {candidate.repo_id} ({candidate.params_millions}M, {candidate.license})")
+        print(f"[{status}] {candidate.repo_id} ({candidate.params_millions:.0f}M, {candidate.license})")
         if reasons:
             print("  Issues:", reasons)
