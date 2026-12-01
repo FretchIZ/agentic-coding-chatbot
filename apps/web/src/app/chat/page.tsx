@@ -9,12 +9,12 @@ import { useConversations } from '@/lib/use-conversations';
 import type { Message } from '@/lib/use-conversations';
 
 export default function ChatPage() {
-  const { list, activeId, active, create, select, addMessage, remove } = useConversations();
+  const { list, activeId, active, requiresAuth, create, select, addMessage, remove } = useConversations();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [rightOpen, setRightOpen] = useState(true);
 
-  const handleAddMessage = (msg: Message) => addMessage(msg);
+  const handleAddMessage = (msg: Message, targetId?: string) => addMessage(msg, targetId);
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
@@ -52,7 +52,12 @@ export default function ChatPage() {
           </button>
           <span className="text-sm font-semibold tracking-tight">Nesteir</span>
         </div>
-        <ChatInterface conversation={active} onAddMessage={handleAddMessage} />
+        <ChatInterface
+          conversation={active}
+          requiresAuth={requiresAuth}
+          onEnsureConversation={create}
+          onAddMessage={handleAddMessage}
+        />
       </div>
       <RightPanel open={rightOpen} onToggle={() => setRightOpen((r) => !r)} />
     </div>

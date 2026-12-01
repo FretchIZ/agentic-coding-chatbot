@@ -255,3 +255,30 @@ test('4. End-to-end grounded biology Q&A, conversation saving, safe restoration,
   assert.equal(empty.ok, false);
   assert.equal(empty.statusCode, 400);
 });
+
+test('5. Graceful degradation when literature retrieval is offline (no fabricated citations, clear uncertainty)', async () => {
+  const store = new MemoryBioScholarStore();
+  const user = await registerUser(store, { email: 'offline@bio.edu', password: 'OfflinePass!2026' });
+  const conv = await store.createConversation(user.user.id, 'Offline Resilience');
+
+  const res = await runAuthenticatedBiologyQA(
+    store,
+    {
+      userId: user.user.id,
+      conversationId: conv.id,
+      question: 'Explain mitochondrial oxidative phosphorylation',
+    },
+    {
+      searchLiterature: async () => ({ papers: [], retrievalError: 'Network timeout' }),
+      completeLLM: async () => {
+        throw new Error('NO_LLM_KEY');
+      },
+    },
+  );
+
+  assert.equal(res.ok, true);
+  assert.equal(res.usedFallbackSynthesis, true);
+  assert.equal(res.verifiedCitations?.length, 0);
+  assert.ok(res.uncertaintyNote?.toLowerCase().includes('no peer-reviewed publications'));
+  assert.ok(res.assistantMessage?.content.includes('Network timeout'));
+});
