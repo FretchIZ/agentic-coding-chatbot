@@ -50,7 +50,7 @@ export default function ChatPage() {
           >
             <Menu className="h-4 w-4" />
           </button>
-          <span className="text-sm font-semibold">Sai.ai</span>
+          <span className="text-sm font-semibold tracking-tight">Nesteir</span>
         </div>
         <ChatInterface conversation={active} onAddMessage={handleAddMessage} />
       </div>

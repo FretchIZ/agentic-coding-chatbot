@@ -1,6 +1,15 @@
 'use client';
 
-import { PanelLeftClose, PanelLeft, Plus, MessageSquare, Trash2, Sparkles } from 'lucide-react';
+import Link from 'next/link';
+import {
+  PanelLeftClose,
+  PanelLeft,
+  Plus,
+  MessageSquare,
+  Trash2,
+  FlaskConical,
+  ShieldCheck,
+} from 'lucide-react';
 import type { Conversation } from '@/lib/use-conversations';
 
 interface Props {
@@ -13,70 +22,106 @@ interface Props {
   onToggle: () => void;
 }
 
-export default function Sidebar({ conversations, activeId, onSelect, onCreate, onDelete, collapsed, onToggle }: Props) {
+export default function Sidebar({
+  conversations,
+  activeId,
+  onSelect,
+  onCreate,
+  onDelete,
+  collapsed,
+  onToggle,
+}: Props) {
   return (
     <>
       <button
         onClick={onToggle}
-        className="absolute -right-3 top-3 z-10 hidden h-7 w-7 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-md transition-all hover:scale-105 hover:text-foreground sm:flex"
+        className="absolute -right-3 top-3.5 z-10 hidden h-6 w-6 items-center justify-center rounded-full border bg-card text-muted-foreground shadow-sm transition-colors hover:text-foreground sm:flex"
         type="button"
+        aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
       >
         {collapsed ? <PanelLeft className="h-3.5 w-3.5" /> : <PanelLeftClose className="h-3.5 w-3.5" />}
       </button>
       <aside
-        className={`relative flex h-full flex-col border-r bg-background/95 backdrop-blur-sm transition-all duration-300 ${
+        className={`relative flex h-full flex-col border-r bg-[hsl(var(--sidebar-background))] transition-all duration-200 ${
           collapsed ? 'sm:w-0 sm:overflow-hidden sm:border-r-0' : 'w-72'
         }`}
       >
         <div className="flex h-full min-w-72 flex-col">
-          <div className="border-b p-4">
-            <div className="mb-4 flex items-center gap-2.5 px-1">
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold text-xs">S</div>
-              <span className="text-sm font-semibold">Sai.ai</span>
+          <div className="border-b px-4 py-4">
+            <Link href="/" className="mb-4 flex items-center gap-2.5 px-1">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground text-sm font-bold tracking-tight">
+                N
+              </div>
+              <div className="leading-tight">
+                <div className="text-sm font-semibold tracking-tight text-foreground">Nesteir</div>
+                <div className="text-[11px] text-muted-foreground">Human Biology Research</div>
+              </div>
+            </Link>
+            <div className="space-y-1.5">
+              <button
+                onClick={onCreate}
+                className="flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
+                type="button"
+              >
+                <Plus className="h-4 w-4" />
+                New Session
+              </button>
+              <Link
+                href="/biology"
+                className="flex h-9 w-full items-center justify-center gap-2 rounded-lg border bg-card px-3 text-xs font-medium text-foreground/85 transition-colors hover:bg-muted"
+              >
+                <FlaskConical className="h-3.5 w-3.5 text-primary" />
+                Open Biology Lab
+              </Link>
             </div>
-            <button
-              onClick={onCreate}
-              className="btn-primary w-full gap-2 h-10 px-3 text-sm"
-              type="button"
-            >
-              <Plus className="h-4 w-4" />
-              New Chat
-            </button>
           </div>
-          <nav className="flex-1 overflow-y-auto p-2">
+
+          <div className="px-4 pt-3 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70">
+            Sessions
+          </div>
+          <nav className="flex-1 overflow-y-auto px-2 pb-2">
             {conversations.length === 0 && (
               <div className="px-3 py-8 text-center">
-                <MessageSquare className="mx-auto mb-2 h-6 w-6 text-muted-foreground/40" />
-                <p className="text-xs text-muted-foreground">No conversations yet</p>
+                <MessageSquare className="mx-auto mb-2 h-5 w-5 text-muted-foreground/35" />
+                <p className="text-xs text-muted-foreground">Start a biology research session</p>
               </div>
             )}
             {[...conversations].reverse().map((conv) => (
-              <button
+              <div
                 key={conv.id}
                 onClick={() => onSelect(conv.id)}
-                className={`group mb-0.5 flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm transition-all active:scale-[0.98] ${
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') onSelect(conv.id);
+                }}
+                className={`group mb-0.5 flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition-colors ${
                   conv.id === activeId
-                    ? 'bg-primary/10 text-primary'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                    ? 'bg-accent text-accent-foreground font-medium'
+                    : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
                 }`}
-                type="button"
               >
-                <MessageSquare className="h-4 w-4 shrink-0" />
-                <span className="flex-1 truncate">{conv.title}</span>
+                <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                <span className="flex-1 truncate text-xs">{conv.title}</span>
                 <button
-                  onClick={(e) => { e.stopPropagation(); onDelete(conv.id); }}
-                  className="hidden shrink-0 text-muted-foreground transition-colors hover:text-destructive group-hover:block"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDelete(conv.id);
+                  }}
+                  className="hidden shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:text-destructive group-hover:block"
                   type="button"
+                  aria-label="Delete session"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
-              </button>
+              </div>
             ))}
           </nav>
-          <div className="border-t p-4">
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Sparkles className="h-3 w-3" />
-              <span>Powered by Mistral AI</span>
+
+          <div className="border-t px-4 py-3">
+            <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+              <ShieldCheck className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span>5-Layer Safety • Healthy Human Scope</span>
             </div>
           </div>
         </div>

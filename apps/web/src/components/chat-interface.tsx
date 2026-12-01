@@ -141,51 +141,35 @@ export default function ChatInterface({ conversation, onAddMessage }: Props) {
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-6">
+      <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
         {messages.length === 0 && !isProcessing && (
-          <div className="flex h-full items-center justify-center">
-            <div className="animate-fade-in text-center max-w-md">
-              {agentMode ? (
-                <>
-                  <Terminal className="mx-auto mb-3 h-10 w-10 text-emerald-500/40" />
-                  <h2 className="text-xl font-semibold text-foreground/80">Nesteir Biology Pipeline Agent</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Build, test, and inspect single-cell &amp; multi-cell human biology models, fairness checks, and safety layers across the codebase.
-                  </p>
-                  <div className="mt-4 flex flex-wrap justify-center gap-2">
-                    {BIOLOGY_STARTER_PROMPTS.map((hint) => (
-                      <button
-                        key={hint}
-                        onClick={() => { setInput(hint); }}
-                        className="rounded-lg border bg-muted/50 px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-                        type="button"
-                      >
-                        {hint}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="mx-auto mb-3 h-10 w-10 text-primary/40" />
-                  <h2 className="text-xl font-semibold text-foreground/80">Nesteir — Human Biology Assistant</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Ask about human single-cell &amp; multi-cell gene expression, cell-type classification, donor splits, or 4-bit QLoRA training.
-                  </p>
-                  <div className="mt-4 flex flex-wrap justify-center gap-2">
-                    {BIOLOGY_STARTER_PROMPTS.slice(0, 4).map((hint) => (
-                      <button
-                        key={hint}
-                        onClick={() => { setInput(hint); }}
-                        className="rounded-lg border bg-muted/50 px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-                        type="button"
-                      >
-                        {hint}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
+          <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center">
+            <div className="animate-fade-in w-full text-center">
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
+                {agentMode ? 'Autonomous Pipeline Mode' : 'Human-Cell Biology Research'}
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+                {agentMode ? 'Nesteir Biology Pipeline Agent' : 'What would you like to explore?'}
+              </h2>
+              <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-muted-foreground">
+                {agentMode
+                  ? 'Inspect datasets, verify leakage-free donor splits, run 4-bit QLoRA configs, or audit safety layers.'
+                  : 'Classify healthy human single-cell and multi-cell profiles, inspect marker genes, or review model safety.'}
+              </p>
+              <div className="mt-7 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left">
+                {BIOLOGY_STARTER_PROMPTS.slice(0, 4).map((hint) => (
+                  <button
+                    key={hint}
+                    onClick={() => {
+                      setInput(hint);
+                    }}
+                    className="rounded-xl border bg-card px-4 py-3 text-xs leading-relaxed text-foreground/85 transition-colors hover:bg-muted/70 hover:text-foreground"
+                    type="button"
+                  >
+                    {hint}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}
