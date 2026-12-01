@@ -1,21 +1,30 @@
 import { NextResponse } from 'next/server';
-import { getPrisma } from '@codeagent/database';
+import { authenticateRequest } from '@/lib/bioscholar-auth';
+import { getBioScholarStore } from '@/lib/bioscholar-store';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-function dbAvailable(): boolean {
-  return !!process.env.DATABASE_URL;
-}
-
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const store = getBioScholarStore();
+  const auth = await authenticateRequest(store, req);
+  if (!auth) {
+    return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+  }
   const { id } = await params;
-  const { role, content } = await req.json();
-  if (!dbAvailable()) return NextResponse.json({ ok: true });
   try {
-    const p = getPrisma();
-    await p.message.create({ data: { chatId: id, role: role || 'user', content: content || '' } });
-    await p.chat.update({ where: { id }, data: { updatedAt: new Date() } });
-    return NextResponse.json({ ok: true });
-  } catch { return NextResponse.json({ error: 'Failed' }, { status: 500 }); }
+    const body = await req.json();
+    const role = body?.role === 'assistant' ? 'assistant' : body?.role === 'user' ? 'user' : null;
+    const content = typeof body?.content === 'string' ? body.content.trim() : '';
+    if (!role || !content || content.length > 16000) {
+      return NextResponse.json({ error: 'Valid role and non-empty content required.' }, { status: 400 });
+    }
+    const saved = await store.appendMessageForUser(id, auth.user.id, { role, content });
+    if (!saved) {
+      return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 });
+    }
+    return NextResponse.json(saved, { status: 201 });
+  } catch {
+    return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 });
+  }
 }
