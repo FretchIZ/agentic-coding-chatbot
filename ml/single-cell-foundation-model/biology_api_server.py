@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable
 
+from multicell.multicell_safety import MultiCellRequest, run_multicell_inference
 from review_cli import list_pending_reviews, record_review_decision
 from step8_safety_gateway import InferenceRequest, SafetyAndTransparencyGateway
 
@@ -239,6 +240,27 @@ def create_server(
                 resp = gateway.run_inference(req, predict_fn)
                 status = 200 if resp.status != "rejected" else 403
                 self._send_json(status, asdict(resp))
+            elif self.path == "/api/predict-multicell":
+                try:
+                    body = self._read_json()
+                    mc_req = MultiCellRequest(
+                        user_id=str(body.get("user_id", "")),
+                        role=str(body.get("role", "")),
+                        task=str(body.get("task", "cell_type_classification")),
+                        organism=str(body.get("organism", "")),
+                        disease=str(body.get("disease", "")),
+                        deidentified=bool(body.get("deidentified", False)),
+                        tissue=str(body.get("tissue", "general")),
+                        cells=body.get("cells", []),
+                        notes=str(body.get("notes", "")),
+                    )
+                except Exception as exc:
+                    self._send_json(400, {"error": f"Invalid JSON payload: {exc}"})
+                    return
+
+                mc_resp = run_multicell_inference(mc_req, gateway, predict_fn)
+                status = 200 if mc_resp["status"] != "rejected" else 403
+                self._send_json(status, mc_resp)
             elif self.path == "/api/reviews/resolve":
                 try:
                     body = self._read_json()
