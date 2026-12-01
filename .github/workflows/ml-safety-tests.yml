@@ -1,0 +1,35 @@
+name: ML Safety & Transparency Tests
+
+on:
+  push:
+    paths:
+      - "ml/single-cell-foundation-model/**"
+      - ".github/workflows/ml-safety-tests.yml"
+  pull_request:
+    paths:
+      - "ml/single-cell-foundation-model/**"
+      - ".github/workflows/ml-safety-tests.yml"
+
+jobs:
+  verify-ml-safety:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ml/single-cell-foundation-model
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify Python syntax across Track A & Track B
+        run: |
+          python3 -m py_compile step*.py review_cli.py finetune_pretrained/step*.py tests/*.py
+
+      - name: Run safety, transparency, memory-plan, and adapter-packaging tests
+        run: |
+          python3 -m unittest discover -s tests -v
