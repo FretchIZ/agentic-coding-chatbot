@@ -17,6 +17,8 @@ A complete, transparent, and safety-first 8-step pipeline for building a small (
 | 7 | `step7_evaluate.py` | Macro-F1, per-class report, confusion matrix, linear baseline, subgroup fairness, unseen dataset |
 | 8 | `step8_safety_gateway.py` | Access control, metadata filter, input validation, JSONL audit log, human review queue |
 | — | `review_cli.py` | Human-in-the-loop reviewer CLI for inspecting and resolving flagged predictions |
+| — | `generate_model_card.py` | Auto-generates `MODEL_CARD.md` with `PASS` / `REVIEW REQUIRED` fairness checks |
+| — | `biology_api_server.py` | Zero-dependency HTTP API + interactive playground wired to all 5 safety layers |
 
 ## Track B: Fine-Tuning a Pretrained Model (Up to ~3B Params on 15 GB GPU)
 
