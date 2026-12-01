@@ -1,33 +1,32 @@
 import { NextResponse } from 'next/server';
-import { getPrisma } from '@codeagent/database';
+import { authenticateRequest } from '@/lib/bioscholar-auth';
+import { getBioScholarStore } from '@/lib/bioscholar-store';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-function dbAvailable(): boolean {
-  return !!process.env.DATABASE_URL;
-}
-
-export async function GET() {
-  if (!dbAvailable()) return NextResponse.json([]);
-  try {
-    const p = getPrisma();
-    const chats = await p.chat.findMany({ orderBy: { updatedAt: 'desc' } });
-    return NextResponse.json(chats.map((c: { id: string; title: string; createdAt: Date; updatedAt: Date }) => ({ id: c.id, title: c.title, createdAt: c.createdAt.toISOString(), updatedAt: c.updatedAt.toISOString(), messages: [] })));
-  } catch { return NextResponse.json([]); }
+export async function GET(req: Request) {
+  const store = getBioScholarStore();
+  const auth = await authenticateRequest(store, req);
+  if (!auth) {
+    return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+  }
+  const conversations = await store.listConversationsForUser(auth.user.id);
+  return NextResponse.json(conversations);
 }
 
 export async function POST(req: Request) {
-  if (!dbAvailable()) {
-    const { title } = await req.json().catch(() => ({}));
-    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    const now = new Date().toISOString();
-    return NextResponse.json({ id, title: title || 'New Chat', messages: [], createdAt: now, updatedAt: now });
+  const store = getBioScholarStore();
+  const auth = await authenticateRequest(store, req);
+  if (!auth) {
+    return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   }
   try {
-    const { title } = await req.json();
-    const p = getPrisma();
-    const chat = await p.chat.create({ data: { title: title || 'New Chat' } });
-    return NextResponse.json({ id: chat.id, title: chat.title, messages: [], createdAt: chat.createdAt.toISOString(), updatedAt: chat.updatedAt.toISOString() });
-  } catch { return NextResponse.json({ error: 'Failed to create' }, { status: 500 }); }
+    const body = await req.json().catch(() => ({}));
+    const title = typeof body?.title === 'string' ? body.title.slice(0, 120) : 'New Biology Session';
+    const created = await store.createConversation(auth.user.id, title);
+    return NextResponse.json(created, { status: 201 });
+  } catch {
+    return NextResponse.json({ error: 'Failed to create conversation.' }, { status: 500 });
+  }
 }

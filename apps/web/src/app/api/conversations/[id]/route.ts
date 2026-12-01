@@ -1,44 +1,57 @@
 import { NextResponse } from 'next/server';
-import { getPrisma } from '@codeagent/database';
+import { authenticateRequest } from '@/lib/bioscholar-auth';
+import { getBioScholarStore } from '@/lib/bioscholar-store';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-function dbAvailable(): boolean {
-  return !!process.env.DATABASE_URL;
-}
-
-export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const store = getBioScholarStore();
+  const auth = await authenticateRequest(store, req);
+  if (!auth) {
+    return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+  }
   const { id } = await params;
-  if (!dbAvailable()) return NextResponse.json(null, { status: 404 });
-  try {
-    const p = getPrisma();
-    const chat = await p.chat.findUnique({ where: { id }, include: { messages: { orderBy: { createdAt: 'asc' } } } });
-    if (!chat) return NextResponse.json(null, { status: 404 });
-    return NextResponse.json({ id: chat.id, title: chat.title, messages: chat.messages.map((m: { role: string; content: string }) => ({ role: m.role, content: m.content })), createdAt: chat.createdAt.toISOString(), updatedAt: chat.updatedAt.toISOString() });
-  } catch { return NextResponse.json(null, { status: 500 }); }
-}
-
-export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  if (!dbAvailable()) return NextResponse.json({ ok: true });
-  try { const p = getPrisma(); await p.chat.delete({ where: { id } }); return NextResponse.json({ ok: true }); }
-  catch { return NextResponse.json({ error: 'Failed to delete' }, { status: 500 }); }
+  const conversation = await store.getConversationForUser(id, auth.user.id);
+  if (!conversation) {
+    return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 });
+  }
+  return NextResponse.json(conversation);
 }
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const store = getBioScholarStore();
+  const auth = await authenticateRequest(store, req);
+  if (!auth) {
+    return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+  }
   const { id } = await params;
-  const { title, messages } = await req.json();
-  if (!dbAvailable()) return NextResponse.json({ ok: true });
   try {
-    const p = getPrisma();
-    const data: any = {};
-    if (title) data.title = title;
-    if (messages) {
-      await p.message.deleteMany({ where: { chatId: id } });
-      await p.message.createMany({ data: messages.map((m: { role: string; content: string }) => ({ chatId: id, role: m.role, content: m.content })) });
+    const body = await req.json();
+    const title = typeof body?.title === 'string' ? body.title.trim().slice(0, 120) : '';
+    if (!title) {
+      return NextResponse.json({ error: 'Valid title is required.' }, { status: 400 });
     }
-    if (Object.keys(data).length > 0) await p.chat.update({ where: { id }, data });
+    const updated = await store.updateConversationTitleForUser(id, auth.user.id, title);
+    if (!updated) {
+      return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 });
+    }
     return NextResponse.json({ ok: true });
-  } catch { return NextResponse.json({ error: 'Failed to update' }, { status: 500 }); }
+  } catch {
+    return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 });
+  }
+}
+
+export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const store = getBioScholarStore();
+  const auth = await authenticateRequest(store, req);
+  if (!auth) {
+    return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+  }
+  const { id } = await params;
+  const deleted = await store.deleteConversationForUser(id, auth.user.id);
+  if (!deleted) {
+    return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 });
+  }
+  return NextResponse.json({ ok: true });
 }
