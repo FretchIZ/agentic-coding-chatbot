@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { Plus, X, Send, Sparkles, Share2, Download, Terminal, ImageIcon } from 'lucide-react';
 import Markdown from './markdown';
 import type { Conversation, Message } from '@/lib/use-conversations';
+import { BIOLOGY_STARTER_PROMPTS } from '@/lib/biology-safety';
 
 interface Props {
   conversation: Conversation | null;
@@ -123,7 +124,7 @@ export default function ChatInterface({ conversation, onAddMessage }: Props) {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Sparkles className={`h-5 w-5 ${agentMode ? 'text-emerald-500' : 'text-primary'}`} />
-            <h1 className="text-lg font-semibold">{agentMode ? 'Coding Agent' : 'Sai.ai'}</h1>
+            <h1 className="text-lg font-semibold">{agentMode ? 'Bio Pipeline Agent' : 'BioSai.ai'}</h1>
           </div>
           <button
             onClick={() => setAgentMode((a) => !a)}
@@ -135,7 +136,7 @@ export default function ChatInterface({ conversation, onAddMessage }: Props) {
             type="button"
           >
             <Terminal className="h-3.5 w-3.5" />
-            {agentMode ? 'Agent ON' : 'Agent'}
+            {agentMode ? 'Bio Agent ON' : 'Bio Agent'}
           </button>
         </div>
       </header>
@@ -143,16 +144,16 @@ export default function ChatInterface({ conversation, onAddMessage }: Props) {
       <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-6">
         {messages.length === 0 && !isProcessing && (
           <div className="flex h-full items-center justify-center">
-            <div className="animate-fade-in text-center max-w-sm">
+            <div className="animate-fade-in text-center max-w-md">
               {agentMode ? (
                 <>
                   <Terminal className="mx-auto mb-3 h-10 w-10 text-emerald-500/40" />
-                  <h2 className="text-xl font-semibold text-foreground/80">Autonomous Coding Agent</h2>
+                  <h2 className="text-xl font-semibold text-foreground/80">Autonomous Biology Pipeline Agent</h2>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Ask me to refactor, debug, or build features across your codebase. I can explore, edit, test, and iterate on multiple files.
+                    Build, test, and inspect single-cell &amp; multi-cell human biology models, fairness checks, and safety layers across the codebase.
                   </p>
                   <div className="mt-4 flex flex-wrap justify-center gap-2">
-                    {['Refactor this component', 'Find and fix bugs', 'Add a new feature', 'Optimize performance', 'Generate an image'].map((hint) => (
+                    {BIOLOGY_STARTER_PROMPTS.map((hint) => (
                       <button
                         key={hint}
                         onClick={() => { setInput(hint); }}
@@ -167,8 +168,22 @@ export default function ChatInterface({ conversation, onAddMessage }: Props) {
               ) : (
                 <>
                   <Sparkles className="mx-auto mb-3 h-10 w-10 text-primary/40" />
-                  <h2 className="text-xl font-semibold text-foreground/80">How can I help you?</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">Ask a coding question or describe your task</p>
+                  <h2 className="text-xl font-semibold text-foreground/80">BioSai — Human Biology Assistant</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Ask about human single-cell &amp; multi-cell gene expression, cell-type classification, donor splits, or 4-bit QLoRA training.
+                  </p>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    {BIOLOGY_STARTER_PROMPTS.slice(0, 4).map((hint) => (
+                      <button
+                        key={hint}
+                        onClick={() => { setInput(hint); }}
+                        className="rounded-lg border bg-muted/50 px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                        type="button"
+                      >
+                        {hint}
+                      </button>
+                    ))}
+                  </div>
                 </>
               )}
             </div>
@@ -310,7 +325,7 @@ export default function ChatInterface({ conversation, onAddMessage }: Props) {
                   handleSend();
                 }
               }}
-              placeholder={agentMode ? 'Ask the coding agent to build, refactor, or debug...' : 'Ask the coding agent...'}
+              placeholder={agentMode ? 'Ask the biology pipeline agent to inspect, train, or evaluate...' : 'Ask a human single-cell or multi-cell biology question...'}
               rows={1}
               className="min-h-[36px] flex-1 resize-none bg-transparent px-1 py-1.5 text-sm outline-none placeholder:text-muted-foreground"
               disabled={isProcessing}

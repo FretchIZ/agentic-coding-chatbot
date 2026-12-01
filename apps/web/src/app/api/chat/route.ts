@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { searchWeb } from '@/lib/search';
+import { BIOLOGY_SYSTEM_PROMPT, checkBiologyPromptSafety } from '@/lib/biology-safety';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -7,6 +8,7 @@ export const runtime = 'nodejs';
 const MISTRAL_API_KEY = process.env.MISTRAL_API_KEY;
 const TEST_MODE = !MISTRAL_API_KEY || MISTRAL_API_KEY === 'test';
 const MISTRAL_API_URL = 'https://api.mistral.ai/v1/chat/completions';
+const BIOLOGY_API_URL = process.env.BIOLOGY_API_URL || 'http://127.0.0.1:8080';
 
 const TOOLS = [
   {
@@ -121,16 +123,47 @@ async function executeToolCall(tc: any): Promise<string> {
     return `Written: ${args.path}`;
   }
 
+  if (name === 'classify_human_cell') {
+    try {
+      const res = await fetch(`${BIOLOGY_API_URL}/api/predict`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_id: 'web_chat_user',
+          role: 'student',
+          task: 'cell_type_classification',
+          organism: 'Homo sapiens',
+          disease: 'normal',
+          deidentified: true,
+          gene_expression: args.gene_expression || {},
+          notes: args.tissue ? `tissue=${args.tissue}` : '',
+        }),
+      });
+      return JSON.stringify(await res.json(), null, 2);
+    } catch {
+      return 'Biology inference server is offline. Start it with: python3 ml/single-cell-foundation-model/biology_api_server.py';
+    }
+  }
+
   return `Unknown tool: ${name}`;
 }
 
 export async function POST(req: Request) {
   try {
     const { messages, webSearch, execute } = await req.json();
+    const latestUserContent = messages?.[messages.length - 1]?.content || '';
+
+    const safety = checkBiologyPromptSafety(String(latestUserContent));
+    if (!safety.allowed) {
+      return NextResponse.json({ content: safety.reason }, { status: 403 });
+    }
 
     if (TEST_MODE) return NextResponse.json({ content: mockResponse(messages) });
 
-    let mistralMessages = messages.map((m: any) => ({ role: m.role, content: m.content }));
+    let mistralMessages = [
+      { role: 'system', content: BIOLOGY_SYSTEM_PROMPT },
+      ...messages.map((m: any) => ({ role: m.role, content: m.content })),
+    ];
 
     if (webSearch && messages.length > 0) {
       const last = messages[messages.length - 1]?.content;
