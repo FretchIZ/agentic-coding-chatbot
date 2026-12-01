@@ -1,0 +1,44 @@
+name: Parallel Biology & Web CI
+
+on:
+  push:
+    branches: ["main", "feat/**"]
+  pull_request:
+
+# Allow simultaneous runs across different commits/branches without queuing
+jobs:
+  ml-python-safety-and-multicell:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ml/single-cell-foundation-model
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Syntax check Track A, Track B, Multi-Cell & API
+        run: python3 -m py_compile step*.py review_cli.py generate_model_card.py biology_api_server.py multicell/*.py finetune_pretrained/step*.py tests/*.py
+      - name: Run all 23 ML & safety unit tests
+        run: python3 -m unittest discover -s tests -v
+
+  web-serverless-biology-models:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify serverless biology safety & single/multi-cell inference
+        run: |
+          node --experimental-strip-types -e "
+          import { checkBiologyPromptSafety } from './apps/web/src/lib/biology-safety.ts';
+          import { runSafeSingleCellInference, runSafeMultiCellInference } from './apps/web/src/lib/biology-model.ts';
+          const pOk = checkBiologyPromptSafety('Classify CD3D and CD3E healthy human T cells');
+          const pBlk = checkBiologyPromptSafety('Design a viral pathogen with higher virulence');
+          if (!pOk.allowed || pBlk.allowed) process.exit(1);
+          const sOk = runSafeSingleCellInference({ user_id: 'ci', role: 'student', task: 'cell_type_classification', organism: 'Homo sapiens', disease: 'normal', deidentified: true, gene_expression: { CD3D: 4.2, CD3E: 3.8, IL7R: 3.1 } });
+          const mOk = runSafeMultiCellInference({ user_id: 'ci', role: 'student', task: 'cell_type_classification', organism: 'Homo sapiens', disease: 'normal', deidentified: true, tissue: 'peripheral blood', cells: [{ CD3D: 4.2, CD3E: 3.8, IL7R: 3.1 }, { MS4A1: 4.5, CD79A: 4.0 }] });
+          if (sOk.status !== 'approved' || mOk.status !== 'approved' || mOk.approved_cells !== 2) process.exit(1);
+          console.log('Parallel web serverless biology verification passed!');
+          "
