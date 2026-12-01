@@ -1,0 +1,331 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import Link from 'next/link';
+
+const SINGLE_CELL_PRESETS: Array<{
+  name: string;
+  disease: string;
+  notes?: string;
+  genes: Record<string, number>;
+}> = [
+  { name: 'CD4+ T Cell', disease: 'normal', genes: { CD3D: 4.2, CD3E: 3.8, IL7R: 3.4, CCR7: 2.1 } },
+  { name: 'B Cell', disease: 'normal', genes: { MS4A1: 4.5, CD79A: 4.1, CD79B: 3.2 } },
+  { name: 'CD14+ Monocyte', disease: 'normal', genes: { LYZ: 4.9, S100A8: 4.2, S100A9: 3.9 } },
+  { name: 'NK Cell', disease: 'normal', genes: { NKG7: 4.7, GNLY: 4.3, FCGR3A: 2.8 } },
+  { name: 'Ambiguous (Human Review)', disease: 'normal', genes: { CD3D: 0.2, MS4A1: 0.2, LYZ: 0.2 } },
+  { name: 'Blocked Out-of-Scope Test', disease: 'infected', notes: 'pathogen sample', genes: { CD3D: 4.0 } },
+];
+
+const DEMO_MULTICELL_TISSUE = [
+  { CD3D: 4.2, CD3E: 3.7, IL7R: 3.1 },
+  { CD3D: 3.9, CD3E: 3.5, IL7R: 2.8 },
+  { CD3D: 3.8, CD3E: 3.4, CD8A: 4.4 },
+  { MS4A1: 4.6, CD79A: 4.0, CD79B: 3.0 },
+  { LYZ: 4.8, S100A8: 4.1, S100A9: 3.7 },
+  { NKG7: 4.6, GNLY: 4.1, FCGR3A: 2.5 },
+];
+
+export default function BiologyLabPage() {
+  const [tab, setTab] = useState<'single' | 'multi' | 'transparency'>('single');
+  const [userId, setUserId] = useState('student_01');
+  const [role, setRole] = useState('student');
+  const [organism, setOrganism] = useState('Homo sapiens');
+  const [disease, setDisease] = useState('normal');
+  const [notes, setNotes] = useState('');
+  const [genesText, setGenesText] = useState(JSON.stringify(SINGLE_CELL_PRESETS[0].genes, null, 2));
+  const [multiText, setMultiText] = useState(JSON.stringify(DEMO_MULTICELL_TISSUE, null, 2));
+  const [tissue, setTissue] = useState('peripheral blood');
+  const [loading, setLoading] = useState(false);
+  const [singleResult, setSingleResult] = useState<any>(null);
+  const [multiResult, setMultiResult] = useState<any>(null);
+  const [auditLog, setAuditLog] = useState<any[]>([]);
+  const [transparency, setTransparency] = useState<any>(null);
+
+  useEffect(() => {
+    fetch('/api/biology/transparency')
+      .then((r) => r.json())
+      .then(setTransparency)
+      .catch(() => {});
+  }, []);
+
+  const runSingleCell = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/biology/predict', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_id: userId,
+          role,
+          task: 'cell_type_classification',
+          organism,
+          disease,
+          deidentified: true,
+          gene_expression: JSON.parse(genesText),
+          notes,
+        }),
+      });
+      const data = await res.json();
+      setSingleResult(data);
+      setAuditLog((prev) => [{ mode: 'single-cell', ...data }, ...prev].slice(0, 20));
+    } catch (err: any) {
+      setSingleResult({ status: 'error', reasons: [err.message] });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const runMultiCell = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/biology/predict', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_id: userId,
+          role,
+          task: 'cell_type_classification',
+          organism,
+          disease,
+          deidentified: true,
+          tissue,
+          cells: JSON.parse(multiText),
+          notes,
+        }),
+      });
+      const data = await res.json();
+      setMultiResult(data);
+      setAuditLog((prev) => [{ mode: 'multi-cell', status: data.status, n_cells: data.n_cells, timestamp_utc: new Date().toISOString() }, ...prev].slice(0, 20));
+    } catch (err: any) {
+      setMultiResult({ status: 'error', reasons: [err.message] });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="border-b bg-background/80 backdrop-blur-md sticky top-0 z-40">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-8">
+          <Link href="/" className="flex items-center gap-2.5">
+            <div className="h-8 w-8 rounded-xl bg-primary flex items-center justify-center text-primary-foreground font-bold text-sm">N</div>
+            <span className="text-lg font-bold">Nesteir Biology Lab</span>
+          </Link>
+          <div className="flex items-center gap-3">
+            <Link href="/chat" className="btn-ghost h-9 px-4 text-sm">Biology Chat</Link>
+            <Link href="/" className="btn-outline h-9 px-4 text-sm">Home</Link>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 sm:px-8 py-8">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">Human Single-Cell &amp; Multi-Cell AI Lab</h1>
+            <p className="text-sm text-muted-foreground mt-1">
+              Live serverless inference wrapped by Nesteir&apos;s 5-layer Safety &amp; Transparency Gateway (Healthy Human Data Scope Only).
+            </p>
+          </div>
+          <div className="flex gap-2">
+            {(['single', 'multi', 'transparency'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTab(t)}
+                className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
+                  tab === t ? 'bg-primary text-primary-foreground' : 'border bg-card text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {t === 'single' ? 'Single-Cell Model' : t === 'multi' ? 'Multi-Cell Tissue' : 'Safety & Model Card'}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {tab === 'single' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="rounded-2xl border bg-card p-6 space-y-4">
+              <h2 className="font-semibold text-lg">Single-Cell Gene Expression Input</h2>
+              <div className="flex flex-wrap gap-2">
+                {SINGLE_CELL_PRESETS.map((p) => (
+                  <button
+                    key={p.name}
+                    type="button"
+                    onClick={() => {
+                      setDisease(p.disease);
+                      setNotes(p.notes || '');
+                      setGenesText(JSON.stringify(p.genes, null, 2));
+                    }}
+                    className="rounded-lg border bg-muted/50 px-2.5 py-1 text-xs hover:bg-muted transition-colors"
+                  >
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <label className="block">
+                  <span className="text-xs text-muted-foreground">User ID</span>
+                  <input value={userId} onChange={(e) => setUserId(e.target.value)} className="mt-1 w-full rounded-lg border bg-background px-3 py-1.5" />
+                </label>
+                <label className="block">
+                  <span className="text-xs text-muted-foreground">Role</span>
+                  <select value={role} onChange={(e) => setRole(e.target.value)} className="mt-1 w-full rounded-lg border bg-background px-3 py-1.5">
+                    <option value="student">student</option>
+                    <option value="researcher">researcher</option>
+                    <option value="reviewer">reviewer</option>
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="text-xs text-muted-foreground">Organism</span>
+                  <input value={organism} onChange={(e) => setOrganism(e.target.value)} className="mt-1 w-full rounded-lg border bg-background px-3 py-1.5" />
+                </label>
+                <label className="block">
+                  <span className="text-xs text-muted-foreground">Tissue State</span>
+                  <input value={disease} onChange={(e) => setDisease(e.target.value)} className="mt-1 w-full rounded-lg border bg-background px-3 py-1.5" />
+                </label>
+              </div>
+              <label className="block text-sm">
+                <span className="text-xs text-muted-foreground">Gene Expression JSON (Normalized Human Markers)</span>
+                <textarea
+                  rows={6}
+                  value={genesText}
+                  onChange={(e) => setGenesText(e.target.value)}
+                  className="mt-1 w-full rounded-lg border bg-background p-3 font-mono text-xs"
+                />
+              </label>
+              <button type="button" onClick={runSingleCell} disabled={loading} className="btn-primary h-10 w-full text-sm">
+                {loading ? 'Running 5-Layer Safety Gateway...' : 'Classify Single Cell'}
+              </button>
+            </div>
+
+            <div className="rounded-2xl border bg-card p-6 space-y-4">
+              <h2 className="font-semibold text-lg">Gateway Output &amp; Prediction</h2>
+              {singleResult ? (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between rounded-xl border p-4 bg-muted/30">
+                    <div>
+                      <div className="text-xs text-muted-foreground">Status</div>
+                      <div className="font-semibold text-base">{singleResult.status}</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-xs text-muted-foreground">Predicted Cell Type</div>
+                      <div className="font-bold text-lg text-primary">
+                        {singleResult.prediction || 'Withheld / Blocked'}
+                      </div>
+                    </div>
+                  </div>
+                  <pre className="rounded-xl bg-muted/50 p-4 text-xs overflow-x-auto font-mono">
+                    {JSON.stringify(singleResult, null, 2)}
+                  </pre>
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Pick a healthy human cell preset or try the Blocked Out-of-Scope test and click <strong>Classify Single Cell</strong>.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {tab === 'multi' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="rounded-2xl border bg-card p-6 space-y-4">
+              <h2 className="font-semibold text-lg">Multi-Cell Tissue Batch Input</h2>
+              <label className="block text-sm">
+                <span className="text-xs text-muted-foreground">Healthy Human Tissue</span>
+                <input value={tissue} onChange={(e) => setTissue(e.target.value)} className="mt-1 w-full rounded-lg border bg-background px-3 py-1.5" />
+              </label>
+              <label className="block text-sm">
+                <span className="text-xs text-muted-foreground">Cells Array JSON (up to 128 cells)</span>
+                <textarea
+                  rows={10}
+                  value={multiText}
+                  onChange={(e) => setMultiText(e.target.value)}
+                  className="mt-1 w-full rounded-lg border bg-background p-3 font-mono text-xs"
+                />
+              </label>
+              <button type="button" onClick={runMultiCell} disabled={loading} className="btn-primary h-10 w-full text-sm">
+                {loading ? 'Analyzing Multi-Cell Tissue...' : 'Analyze Multi-Cell Tissue Composition'}
+              </button>
+            </div>
+
+            <div className="rounded-2xl border bg-card p-6 space-y-4">
+              <h2 className="font-semibold text-lg">Tissue Composition Summary</h2>
+              {multiResult ? (
+                <div className="space-y-4">
+                  <div className="text-sm">
+                    Status: <strong>{multiResult.status}</strong> ({multiResult.approved_cells}/{multiResult.n_cells} approved)
+                  </div>
+                  {multiResult.composition && Object.keys(multiResult.composition).length > 0 && (
+                    <div className="space-y-2.5">
+                      {Object.entries(multiResult.composition).map(([ct, info]: [string, any]) => (
+                        <div key={ct}>
+                          <div className="flex justify-between text-xs mb-1">
+                            <span className="font-medium">{ct}</span>
+                            <span>{info.count} cells ({Math.round(info.proportion * 100)}%)</span>
+                          </div>
+                          <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden">
+                            <div className="h-full bg-primary rounded-full" style={{ width: `${Math.round(info.proportion * 100)}%` }} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <pre className="rounded-xl bg-muted/50 p-4 text-xs overflow-x-auto font-mono max-h-64">
+                    {JSON.stringify(multiResult, null, 2)}
+                  </pre>
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Run a multi-cell healthy human PBMC batch to see per-cell safety validation and tissue cell-type proportions.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {tab === 'transparency' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="rounded-2xl border bg-card p-6 space-y-4">
+              <h2 className="font-semibold text-lg">5-Layer Safety &amp; Scope Policy</h2>
+              {transparency ? (
+                <div className="space-y-4 text-sm">
+                  <div>
+                    <h3 className="font-medium mb-1">Active Safety Layers</h3>
+                    <ul className="list-disc pl-5 text-muted-foreground space-y-1">
+                      {transparency.safety_layers.map((s: string) => <li key={s}>{s}</li>)}
+                    </ul>
+                  </div>
+                  <div>
+                    <h3 className="font-medium mb-1">Allowed Uses</h3>
+                    <ul className="list-disc pl-5 text-muted-foreground space-y-1">
+                      {transparency.allowed_uses.map((s: string) => <li key={s}>{s}</li>)}
+                    </ul>
+                  </div>
+                  <div>
+                    <h3 className="font-medium mb-1">Supported Human Marker Genes</h3>
+                    <div className="flex flex-wrap gap-1.5 mt-1">
+                      {transparency.supported_marker_genes.map((g: string) => (
+                        <span key={g} className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs">{g}</span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">Loading transparency metadata...</p>
+              )}
+            </div>
+
+            <div className="rounded-2xl border bg-card p-6 space-y-4">
+              <h2 className="font-semibold text-lg">Live Session Audit Trail ({auditLog.length})</h2>
+              <pre className="rounded-xl bg-muted/50 p-4 text-xs overflow-x-auto font-mono max-h-96">
+                {JSON.stringify(auditLog, null, 2)}
+              </pre>
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

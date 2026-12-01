@@ -48,12 +48,12 @@ export default async function HomePage() {
             Single-cell &amp; multi-cell gene expression analysis, leakage-free training pipelines, fairness audits, and transparent safety controls — built for human biology education.
           </p>
           <div className="flex flex-col sm:flex-row justify-center gap-3 sm:gap-4 animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
-            <Link href="/chat" className="btn-primary h-12 px-8 text-base gap-2">
-              Open Biology Chat
+            <Link href="/biology" className="btn-primary h-12 px-8 text-base gap-2">
+              Open Biology Lab
               <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
             </Link>
-            <Link href="/dashboard" className="btn-outline h-12 px-8 text-base">
-              View Dashboard
+            <Link href="/chat" className="btn-outline h-12 px-8 text-base">
+              Open Biology Chat
             </Link>
           </div>
         </section>
