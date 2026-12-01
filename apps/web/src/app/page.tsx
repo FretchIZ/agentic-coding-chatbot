@@ -3,10 +3,10 @@ import Link from 'next/link';
 export const dynamic = 'force-dynamic';
 
 const features = [
-  { title: 'Smart Chat', desc: 'Powered by Mistral AI with real-time streaming responses', icon: '💬' },
-  { title: 'Code Execution', desc: 'Run terminal commands and edit files directly from chat', icon: '⚡' },
-  { title: 'Web Search', desc: 'Automatic web context for every query', icon: '🌐' },
-  { title: 'File Upload', desc: 'Attach images, PDFs, video, and code files', icon: '📎' },
+  { title: 'Single-Cell & Multi-Cell', desc: 'Classify healthy human cell types and analyze tissue composition', icon: '🧬' },
+  { title: '5-Layer Safety Gateway', desc: 'Metadata filter, input validation, access control, audit logs & human review', icon: '🛡️' },
+  { title: 'Free-GPU ML Pipelines', desc: 'Track A (20–50M from scratch) and Track B (up to 3B 4-bit QLoRA)', icon: '⚡' },
+  { title: 'Open-License Data Scope', desc: 'Public, de-identified CC0 / CC-BY healthy human datasets only', icon: '🔬' },
 ];
 
 export default async function HomePage() {
@@ -21,8 +21,8 @@ export default async function HomePage() {
       <header className="border-b bg-background/80 backdrop-blur-md sticky top-0 z-40">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-8">
           <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="h-8 w-8 rounded-xl bg-primary flex items-center justify-center text-primary-foreground font-bold text-sm transition-transform group-hover:scale-105">S</div>
-            <span className="text-xl font-bold">Sai.ai</span>
+            <div className="h-8 w-8 rounded-xl bg-primary flex items-center justify-center text-primary-foreground font-bold text-sm transition-transform group-hover:scale-105">B</div>
+            <span className="text-xl font-bold">BioSai.ai</span>
           </Link>
           <nav className="flex items-center gap-3">
             <Link href="/sign-in" className="btn-ghost h-9 px-4 text-sm">Sign In</Link>
@@ -36,20 +36,20 @@ export default async function HomePage() {
           <div className="animate-fade-in-up">
             <div className="mx-auto mb-6 inline-flex items-center gap-2 rounded-full border bg-muted/50 px-4 py-1.5 text-xs text-muted-foreground">
               <span className="h-2 w-2 rounded-full bg-green-500 animate-pulse" />
-              Powered by Mistral AI
+              Educational Human-Cell Biology • 5-Layer Safety Gateway
             </div>
           </div>
           <h1 className="mb-6 text-5xl sm:text-6xl md:text-7xl font-bold tracking-tight leading-[1.1]">
-            <span className="text-gradient">AI-Powered</span>
+            <span className="text-gradient">Biology Foundation</span>
             <br />
-            <span>Coding Tools</span>
+            <span>Model Assistant</span>
           </h1>
           <p className="mx-auto mb-10 max-w-2xl text-lg sm:text-xl text-muted-foreground animate-fade-in-up" style={{ animationDelay: '0.1s' }}>
-            Smart chat, code execution, file management, and web search — all in one place.
+            Single-cell &amp; multi-cell gene expression analysis, leakage-free training pipelines, fairness audits, and transparent safety controls — built for human biology education.
           </p>
           <div className="flex flex-col sm:flex-row justify-center gap-3 sm:gap-4 animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
             <Link href="/chat" className="btn-primary h-12 px-8 text-base gap-2">
-              Start Chatting
+              Open Biology Chat
               <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
             </Link>
             <Link href="/dashboard" className="btn-outline h-12 px-8 text-base">
@@ -76,7 +76,7 @@ export default async function HomePage() {
       </main>
 
       <footer className="border-t py-6 text-center text-xs text-muted-foreground">
-        Sai.ai &mdash; AI-powered coding tools
+        BioSai.ai &mdash; Educational Human Single-Cell &amp; Multi-Cell Biology Assistant (Healthy Human Data Scope Only)
       </footer>
     </div>
   );
