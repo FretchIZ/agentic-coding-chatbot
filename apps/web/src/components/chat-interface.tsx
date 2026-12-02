@@ -3,18 +3,26 @@
 import { useState, useRef, useEffect } from 'react';
 import { toast } from 'sonner';
 import { Plus, X, Send, Sparkles, Share2, Download, Terminal, ImageIcon } from 'lucide-react';
+import Link from 'next/link';
 import Markdown from './markdown';
 import type { Conversation, Message } from '@/lib/use-conversations';
 import { BIOLOGY_STARTER_PROMPTS } from '@/lib/biology-safety';
 
 interface Props {
   conversation: Conversation | null;
-  onAddMessage: (msg: Message) => void;
+  requiresAuth?: boolean;
+  onEnsureConversation?: () => Promise<string | null>;
+  onAddMessage: (msg: Message, targetId?: string) => void;
 }
 
 const IMAGE_EXT = /\.(png|jpg|jpeg|gif|webp|svg)$/i;
 
-export default function ChatInterface({ conversation, onAddMessage }: Props) {
+export default function ChatInterface({
+  conversation,
+  requiresAuth = false,
+  onEnsureConversation,
+  onAddMessage,
+}: Props) {
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -29,7 +37,7 @@ export default function ChatInterface({ conversation, onAddMessage }: Props) {
   useEffect(() => {
     if (conversation) setMessages(conversation.messages);
     else setMessages([]);
-  }, [conversation?.id]);
+  }, [conversation?.id, conversation?.messages?.length]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -58,60 +66,61 @@ export default function ChatInterface({ conversation, onAddMessage }: Props) {
   const handleSend = async () => {
     if (!input.trim() || isProcessing) return;
 
-    const userMsg: Message = { role: 'user', content: input };
+    if (requiresAuth) {
+      toast.error('Please sign in to start a private biology conversation.');
+      return;
+    }
+
+    let convId = conversation?.id || null;
+    if (!convId && onEnsureConversation) {
+      convId = await onEnsureConversation();
+    }
+    if (!convId) {
+      toast.error('Please sign in to save and restore private conversations.');
+      return;
+    }
+
+    const question = input.trim();
+    const userMsg: Message = { role: 'user', content: question };
     const updated = [...messages, userMsg];
     setMessages(updated);
-    onAddMessage(userMsg);
+    onAddMessage(userMsg, convId);
     setInput('');
     setIsProcessing(true);
     setStreamingContent('');
 
     try {
-      const chatMessages = updated.map((m) => ({ role: m.role, content: m.content }));
-      const endpoint = agentMode ? '/api/code-agent' : '/api/chat';
-      const body = agentMode
-        ? JSON.stringify({ messages: chatMessages })
-        : JSON.stringify({ messages: chatMessages, webSearch: true, execute: true });
-
-      const res = await fetch(endpoint, {
+      const res = await fetch('/api/bioscholar/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body,
+        body: JSON.stringify({
+          conversationId: convId,
+          question,
+          level: agentMode ? 'advanced' : 'intermediate',
+        }),
       });
+      const data = await res.json();
 
-      if (!res.ok) throw new Error(await res.text());
-
-      const isStream = ['text/event-stream', 'text/plain'].some(
-        (t) => res.headers.get('Content-Type')?.includes(t),
-      );
-
-      if (isStream) {
-        const reader = res.body?.getReader();
-        const decoder = new TextDecoder();
-        let full = '';
-
-        while (reader) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          full += decoder.decode(value, { stream: true });
-          setStreamingContent(full);
-        }
-
-        const assistantMsg: Message = { role: 'assistant', content: full || '(no response)' };
-        setMessages((prev) => [...prev, assistantMsg]);
-        onAddMessage(assistantMsg);
-        setStreamingContent('');
-      } else {
-        const data = await res.json();
-        const assistantMsg: Message = { role: 'assistant', content: data.content };
-        setMessages((prev) => [...prev, assistantMsg]);
-        onAddMessage(assistantMsg);
+      if (!res.ok) {
+        const msgText = data.safeAlternative
+          ? `${data.error}\n\n**${data.safeAlternative}**`
+          : data.error || 'Request failed.';
+        const errMsg: Message = { role: 'assistant', content: msgText };
+        setMessages((prev) => [...prev, errMsg]);
+        return;
       }
+
+      const assistantMsg: Message = {
+        id: data.assistantMessage?.id,
+        role: 'assistant',
+        content: data.assistantMessage?.content || '(no response)',
+        citations: data.verifiedCitations || [],
+        uncertaintyNote: data.uncertaintyNote,
+      };
+      setMessages((prev) => [...prev, assistantMsg]);
+      onAddMessage(assistantMsg, convId);
     } catch (err: any) {
-      toast.error(err.message);
-      const errMsg: Message = { role: 'assistant', content: 'Sorry, something went wrong.' };
-      setMessages((prev) => [...prev, errMsg]);
-      onAddMessage(errMsg);
+      toast.error(err?.message || 'Failed to send biology query.');
     } finally {
       setIsProcessing(false);
       setStreamingContent('');
@@ -156,6 +165,15 @@ export default function ChatInterface({ conversation, onAddMessage }: Props) {
                   ? 'Inspect datasets, verify leakage-free donor splits, run 4-bit QLoRA configs, or audit safety layers.'
                   : 'Classify healthy human single-cell and multi-cell profiles, inspect marker genes, or review model safety.'}
               </p>
+              {requiresAuth && (
+                <div className="mt-5 inline-flex items-center gap-3 rounded-xl border bg-card px-4 py-2.5 text-xs">
+                  <span className="text-muted-foreground">Sign in to save private biology sessions:</span>
+                  <Link href="/sign-in" className="font-medium text-primary hover:underline">Sign In</Link>
+                  <Link href="/sign-up" className="rounded-lg bg-primary px-2.5 py-1 font-medium text-primary-foreground">
+                    Create Account
+                  </Link>
+                </div>
+              )}
               <div className="mt-7 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left">
                 {BIOLOGY_STARTER_PROMPTS.slice(0, 4).map((hint) => (
                   <button
@@ -198,6 +216,35 @@ export default function ChatInterface({ conversation, onAddMessage }: Props) {
                     </div>
                   )}
                   <Markdown content={msg.content} />
+                  {msg.citations && msg.citations.length > 0 && (
+                    <div className="mt-3 space-y-1.5 border-t border-border/50 pt-2">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Verified References ({msg.citations.length})
+                      </div>
+                      {msg.citations.map((cit, idx) => (
+                        <a
+                          key={cit.pmid || cit.doi || idx}
+                          href={cit.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="block rounded-lg border bg-background/70 px-2.5 py-1.5 text-[11px] transition-colors hover:bg-background"
+                        >
+                          <div className="font-medium text-foreground">{cit.title}</div>
+                          <div className="text-muted-foreground">
+                            {cit.journal} ({cit.year ?? 'n.d.'}) • {cit.publicationType} •{' '}
+                            <span className="font-mono text-primary">
+                              {cit.pmid ? `PMID:${cit.pmid}` : `DOI:${cit.doi}`}
+                            </span>
+                          </div>
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                  {msg.uncertaintyNote && (
+                    <p className="mt-2 text-[11px] italic text-muted-foreground">
+                      {msg.uncertaintyNote}
+                    </p>
+                  )}
                   <div className="mt-2 flex items-center gap-1 border-t border-border/40 pt-1.5">
                     <button
                       onClick={() => { navigator.clipboard.writeText(msg.content); toast.success('Copied'); }}
