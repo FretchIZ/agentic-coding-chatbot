@@ -1,0 +1,38 @@
+/* Centralized Design Tokens for the Reusable Hamburger Sidebar System */
+
+:root {
+  /* Light theme */
+  --sb-bg-primary: #ffffff;
+  --sb-bg-secondary: #f7f7f8;
+  --sb-bg-main: #ffffff;
+  --sb-bg-hover: #ececec;
+  --sb-bg-active: #e5e7eb;
+  --sb-text-primary: #171717;
+  --sb-text-secondary: #737373;
+  --sb-border: #e5e5e5;
+  --sb-accent: #0f766e;
+  --sb-accent-foreground: #ffffff;
+
+  /* Spacing & geometry */
+  --sb-space-unit: 4px;
+  --sb-width-expanded: 260px;
+  --sb-width-collapsed: 68px;
+  --sb-padding: 12px;
+  --sb-item-height: 40px;
+  --sb-radius: 12px;
+  --sb-transition: 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.dark {
+  /* Dark theme */
+  --sb-bg-primary: #171717;
+  --sb-bg-secondary: #212121;
+  --sb-bg-main: #262626;
+  --sb-bg-hover: #303030;
+  --sb-bg-active: #303030;
+  --sb-text-primary: #ffffff;
+  --sb-text-secondary: #a0a0a0;
+  --sb-border: #383838;
+  --sb-accent: #10a37f;
+  --sb-accent-foreground: #091512;
+}
