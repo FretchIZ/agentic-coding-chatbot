@@ -161,10 +161,19 @@ const STOP_WORDS = new Set([
 ]);
 
 export function tokenizeForRAG(text: string): string[] {
-  return (text || '')
+  const normalized = (text || '')
     .toLowerCase()
-    .replace(/[^a-z0-9+_-]+/g, ' ')
+    .replace(/\b(t|b|nk)[\s-]+cells?\b/g, '$1cell')
+    .replace(/[^a-z0-9+_-]+/g, ' ');
+
+  return normalized
     .split(/\s+/)
+    .map((t) => {
+      if (t.length >= 4 && t.endsWith('s') && !t.endsWith('ss') && !t.endsWith('us') && !t.endsWith('is') && !/\d/.test(t)) {
+        return t.slice(0, -1);
+      }
+      return t;
+    })
     .filter((t) => t.length >= 2 && !STOP_WORDS.has(t));
 }
 
