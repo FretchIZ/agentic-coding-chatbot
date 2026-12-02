@@ -1,0 +1,10 @@
+{
+  "description": "A minimalist AI lab landing page template that helps teams showcase their research, tools, and services with a polished, professional online presence.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
