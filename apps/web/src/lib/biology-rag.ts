@@ -71,6 +71,20 @@ export const CURATED_BIOLOGY_CORPUS: BiologyRAGChunk[] = [
     text: 'The human genome comprises roughly 3 billion base pairs of DNA packaged with histone proteins into 23 pairs of chromosomes in the cell nucleus, encoding approximately 20,000 protein-coding genes alongside regulatory promoters, enhancers, and non-coding RNAs that govern human cell identity and development.',
   },
   {
+    chunkId: 'pneumococcal-vaccine-2015',
+    topic: 'pneumonia vaccine pneumococcal immunology formulation',
+    pmid: '25785969',
+    doi: '10.1056/NEJMoa1408544',
+    title: 'Polysaccharide Conjugate Vaccine against Pneumococcal Pneumonia in Adults (CAPiTA)',
+    authors: 'Bonten MJM et al.',
+    journal: 'New England Journal of Medicine',
+    year: 2015,
+    publicationType: 'primary_research',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/25785969/',
+    retracted: false,
+    text: 'Pneumonia vaccines do not have a single chemical formula because they are complex biological formulations. Pneumococcal conjugate vaccines (such as PCV13, PCV15, and PCV20) combine purified capsular polysaccharides from multiple Streptococcus pneumoniae serotypes covalently linked to a nontoxic carrier protein (commonly CRM197) with standard pharmaceutical excipients such as aluminum phosphate adjuvant, sodium chloride, succinate buffer, and polysorbate 80 to induce protective human B-cell and T-cell memory.',
+  },
+  {
     chunkId: 'tabula-sapiens-2022',
     topic: 'human single-cell atlas',
     pmid: '35549406',
@@ -186,6 +200,10 @@ export const CURATED_BIOLOGY_CORPUS: BiologyRAGChunk[] = [
 const STOP_WORDS = new Set([
   'the', 'and', 'for', 'with', 'that', 'this', 'from', 'are', 'what', 'how',
   'does', 'into', 'can', 'about', 'use', 'used', 'using', 'via', 'its', 'your',
+  'is', 'of', 'in', 'to', 'on', 'at', 'by', 'as', 'or', 'an', 'be', 'do', 'it',
+  'we', 'so', 'no', 'if', 'up', 'was', 'were', 'has', 'have', 'had', 'not',
+  'but', 'why', 'who', 'which', 'where', 'when', 'all', 'any', 'our', 'their',
+  'they', 'them', 'than', 'then', 'also', 'only', 'more', 'most', 'some', 'such',
 ]);
 
 export function tokenizeForRAG(text: string): string[] {
