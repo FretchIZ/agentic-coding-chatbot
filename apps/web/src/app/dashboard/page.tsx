@@ -4,7 +4,7 @@ export const dynamic = 'force-dynamic';
 
 const stats = [
   { label: 'Conversations', value: '0', change: 'persistent', icon: '💬', color: 'from-blue-500/20 to-blue-600/10' },
-  { label: 'Model', value: 'Mistral AI', change: 'mistral-large-latest', icon: '🧠', color: 'from-purple-500/20 to-purple-600/10' },
+  { label: 'Model', value: 'Nesteir Bio', change: 'Track A/B + Multi-Cell', icon: '🧬', color: 'from-emerald-500/20 to-teal-600/10' },
   { label: 'Web Search', value: 'Always On', change: 'built-in for every chat', icon: '🌐', color: 'from-green-500/20 to-green-600/10' },
   { label: 'Status', value: 'Ready', change: 'all systems operational', icon: '⚡', color: 'from-amber-500/20 to-amber-600/10' },
 ];

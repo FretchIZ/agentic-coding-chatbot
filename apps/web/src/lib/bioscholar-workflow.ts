@@ -4,7 +4,7 @@
  * 2. Run independent biological safety check (before LLM)
  * 3. Retrieve reputable scientific literature (Europe PMC / PubMed)
  * 4. Treat retrieved abstracts strictly as untrusted data (never system instructions)
- * 5. Call server-side LLM (Mistral) or structured evidence-grounded synthesis fallback
+ * 5. Call self-hosted Nesteir foundation model or structured evidence-grounded synthesis fallback
  * 6. Verify all cited PMIDs/DOIs against retrieved publications + emit uncertainty note
  * 7. Persist user & assistant messages with citation metadata to user's private conversation
  */
@@ -41,31 +41,23 @@ export interface AskBiologyResult {
 
 export type LLMCompleteFn = (messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>) => Promise<string>;
 
-async function defaultMistralComplete(
+async function defaultNesteirModelComplete(
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
 ): Promise<string> {
-  const apiKey = process.env.MISTRAL_API_KEY;
-  if (!apiKey || apiKey === 'test') {
-    throw new Error('NO_LLM_KEY');
+  const modelUrl = process.env.NESTEIR_MODEL_URL;
+  if (!modelUrl) {
+    throw new Error('SELF_HOSTED_MODEL_NOT_CONFIGURED');
   }
-  const res = await fetch('https://api.mistral.ai/v1/chat/completions', {
+  const res = await fetch(`${modelUrl.replace(/\/$/, '')}/api/generate`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: 'mistral-large-latest',
-      temperature: 0.3,
-      max_tokens: 2048,
-      messages,
-    }),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages }),
   });
   if (!res.ok) {
-    throw new Error(`LLM_HTTP_${res.status}`);
+    throw new Error(`NESTEIR_MODEL_HTTP_${res.status}`);
   }
   const data = await res.json();
-  return String(data?.choices?.[0]?.message?.content || '').trim();
+  return String(data?.content || data?.response || '').trim();
 }
 
 function buildEvidenceGroundedFallback(question: string, papers: RetrievedPaper[], retrievalError?: string): string {
@@ -148,8 +140,8 @@ export async function runAuthenticatedBiologyQA(
     },
   ];
 
-  // 5. Call server-side LLM or deterministic evidence-grounded synthesis fallback
-  const llm = deps?.completeLLM ?? defaultMistralComplete;
+  // 5. Call self-hosted Nesteir foundation model or deterministic evidence-grounded synthesis fallback
+  const llm = deps?.completeLLM ?? defaultNesteirModelComplete;
   let answerText = '';
   let usedFallbackSynthesis = false;
   try {
