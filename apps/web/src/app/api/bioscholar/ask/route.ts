@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { authenticateRequest } from '@/lib/bioscholar-auth';
 import { getBioScholarStore } from '@/lib/bioscholar-store';
 import { runAuthenticatedBiologyQA } from '@/lib/bioscholar-workflow';
+import { checkRateLimit } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -11,6 +12,11 @@ export async function POST(req: Request) {
   const auth = await authenticateRequest(store, req);
   if (!auth) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+  }
+
+  const rl = checkRateLimit(`ask:${auth.user.id}`, 20, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json({ error: 'Rate limit exceeded. Please wait a moment.' }, { status: 429 });
   }
 
   try {

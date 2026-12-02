@@ -90,6 +90,32 @@ export function parseEuropePMCResults(payload: any): RetrievedPaper[] {
   return papers;
 }
 
+/**
+ * Parse bioRxiv API records and explicitly label them as non-peer-reviewed preprints.
+ */
+export function parseBioRxivResults(payload: any): RetrievedPaper[] {
+  const list = payload?.collection;
+  if (!Array.isArray(list)) return [];
+  const papers: RetrievedPaper[] = [];
+  for (const item of list) {
+    const doi = item?.doi ? String(item.doi).trim() : undefined;
+    if (!doi) continue;
+    const yearNum = item?.date ? Number.parseInt(String(item.date).slice(0, 4), 10) : NaN;
+    papers.push({
+      doi,
+      title: `[Preprint — Not Peer-Reviewed] ${sanitizeUntrustedText(String(item?.title || 'Untitled preprint'), 260)}`,
+      authors: sanitizeUntrustedText(String(item?.authors || 'Unknown authors'), 200),
+      journal: 'bioRxiv (Preprint)',
+      year: Number.isFinite(yearNum) ? yearNum : null,
+      publicationType: 'other',
+      url: `https://doi.org/${encodeURIComponent(doi)}`,
+      retracted: false,
+      abstractText: sanitizeUntrustedText(String(item?.abstract || ''), 900),
+    });
+  }
+  return papers;
+}
+
 export async function searchEuropePMC(
   query: string,
   limit = 4,
