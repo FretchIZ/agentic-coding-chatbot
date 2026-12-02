@@ -27,7 +27,7 @@ const DEMO_MULTICELL_TISSUE = [
 ];
 
 export default function BiologyLabPage() {
-  const [tab, setTab] = useState<'single' | 'multi' | 'transparency'>('single');
+  const [tab, setTab] = useState<'single' | 'multi' | 'protein' | 'dataset' | 'models' | 'transparency'>('single');
   const [userId, setUserId] = useState('student_01');
   const [role, setRole] = useState('student');
   const [organism, setOrganism] = useState('Homo sapiens');
@@ -39,15 +39,47 @@ export default function BiologyLabPage() {
   const [loading, setLoading] = useState(false);
   const [singleResult, setSingleResult] = useState<any>(null);
   const [multiResult, setMultiResult] = useState<any>(null);
+  const [proteinQuery, setProteinQuery] = useState('TP53');
+  const [proteinResult, setProteinResult] = useState<any>(null);
+  const [datasetFormat, setDatasetFormat] = useState<'fasta' | 'csv' | 'tsv'>('fasta');
+  const [datasetContent, setDatasetContent] = useState('>human_sample_1\nATGCGTACGTGCATGC\n>human_sample_2\nGGCCATGCTAGC\n');
+  const [datasetResult, setDatasetResult] = useState<any>(null);
+  const [models, setModels] = useState<any[]>([]);
   const [auditLog, setAuditLog] = useState<any[]>([]);
   const [transparency, setTransparency] = useState<any>(null);
 
   useEffect(() => {
-    fetch('/api/biology/transparency')
-      .then((r) => r.json())
-      .then(setTransparency)
-      .catch(() => {});
+    fetch('/api/biology/transparency').then((r) => r.json()).then(setTransparency).catch(() => {});
+    fetch('/api/biology/models').then((r) => r.json()).then((d) => setModels(d.models || [])).catch(() => {});
   }, []);
+
+  const runProteinLookup = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/biology/protein?query=${encodeURIComponent(proteinQuery)}`);
+      setProteinResult(await res.json());
+    } catch (err: any) {
+      setProteinResult({ error: err.message });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const runDatasetInspect = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/biology/dataset/inspect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ format: datasetFormat, content: datasetContent }),
+      });
+      setDatasetResult(await res.json());
+    } catch (err: any) {
+      setDatasetResult({ error: err.message });
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const runSingleCell = async () => {
     setLoading(true);
@@ -127,17 +159,26 @@ export default function BiologyLabPage() {
               Live serverless inference wrapped by Nesteir&apos;s 5-layer Safety &amp; Transparency Gateway (Healthy Human Data Scope Only).
             </p>
           </div>
-          <div className="flex gap-2">
-            {(['single', 'multi', 'transparency'] as const).map((t) => (
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                ['single', 'Single-Cell'],
+                ['multi', 'Multi-Cell'],
+                ['protein', 'Protein & AlphaFold'],
+                ['dataset', 'Dataset Explorer'],
+                ['models', 'Model Library'],
+                ['transparency', 'Safety'],
+              ] as const
+            ).map(([t, label]) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setTab(t)}
-                className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
+                className={`rounded-xl px-3.5 py-2 text-xs font-medium transition-colors ${
                   tab === t ? 'bg-primary text-primary-foreground' : 'border bg-card text-muted-foreground hover:text-foreground'
                 }`}
               >
-                {t === 'single' ? 'Single-Cell Model' : t === 'multi' ? 'Multi-Cell Tissue' : 'Safety & Model Card'}
+                {label}
               </button>
             ))}
           </div>
@@ -282,6 +323,101 @@ export default function BiologyLabPage() {
                 </p>
               )}
             </div>
+          </div>
+        )}
+
+        {tab === 'protein' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="rounded-2xl border bg-card p-6 space-y-4">
+              <h2 className="font-semibold text-lg">Human Protein &amp; AlphaFold DB Lookup</h2>
+              <p className="text-xs text-muted-foreground">
+                Queries reviewed <em>Homo sapiens</em> UniProtKB records and AlphaFold 3D structure predictions (pLDDT confidence).
+              </p>
+              <div className="flex gap-2">
+                <input
+                  value={proteinQuery}
+                  onChange={(e) => setProteinQuery(e.target.value)}
+                  placeholder="TP53, CD3D, MS4A1, P04637..."
+                  className="flex-1 rounded-lg border bg-background px-3 py-2 text-sm font-mono"
+                />
+                <button type="button" onClick={runProteinLookup} disabled={loading} className="btn-primary px-4 text-sm">
+                  {loading ? 'Searching...' : 'Lookup'}
+                </button>
+              </div>
+            </div>
+            <div className="rounded-2xl border bg-card p-6 space-y-3">
+              <h2 className="font-semibold text-lg">UniProt + AlphaFold Result</h2>
+              {proteinResult ? (
+                <pre className="rounded-xl bg-muted/50 p-4 text-xs overflow-x-auto font-mono max-h-96">
+                  {JSON.stringify(proteinResult, null, 2)}
+                </pre>
+              ) : (
+                <p className="text-sm text-muted-foreground">Enter a human gene symbol (e.g., TP53 or CD3D) and click Lookup.</p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {tab === 'dataset' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="rounded-2xl border bg-card p-6 space-y-4">
+              <h2 className="font-semibold text-lg">Safe Dataset Explorer (FASTA / CSV / TSV)</h2>
+              <div className="flex gap-2">
+                {(['fasta', 'csv', 'tsv'] as const).map((fmt) => (
+                  <button
+                    key={fmt}
+                    type="button"
+                    onClick={() => setDatasetFormat(fmt)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium uppercase ${
+                      datasetFormat === fmt ? 'bg-primary text-primary-foreground' : 'border bg-background text-muted-foreground'
+                    }`}
+                  >
+                    {fmt}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                rows={8}
+                value={datasetContent}
+                onChange={(e) => setDatasetContent(e.target.value)}
+                className="w-full rounded-lg border bg-background p-3 font-mono text-xs"
+              />
+              <button type="button" onClick={runDatasetInspect} disabled={loading} className="btn-primary h-10 w-full text-sm">
+                {loading ? 'Inspecting...' : 'Inspect Raw Dataset'}
+              </button>
+            </div>
+            <div className="rounded-2xl border bg-card p-6 space-y-3">
+              <h2 className="font-semibold text-lg">Raw Dataset Statistics</h2>
+              {datasetResult ? (
+                <pre className="rounded-xl bg-muted/50 p-4 text-xs overflow-x-auto font-mono max-h-96">
+                  {JSON.stringify(datasetResult, null, 2)}
+                </pre>
+              ) : (
+                <p className="text-sm text-muted-foreground">Paste a FASTA, CSV, or TSV snippet to compute safe exploratory statistics.</p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {tab === 'models' && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {models.map((m) => (
+              <div key={m.id} className="rounded-2xl border bg-card p-5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-semibold text-sm">{m.name}</h3>
+                  <span className="rounded-md bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-foreground">
+                    {m.license}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">{m.intendedUse}</p>
+                <div className="grid grid-cols-2 gap-2 pt-2 text-[11px] text-muted-foreground font-mono">
+                  <div>Modality: {m.modality}</div>
+                  <div>Params: {m.paramsApprox}</div>
+                  <div>Infer VRAM: {m.inferenceVramGb}</div>
+                  <div>QLoRA: {m.qloraVramGb}</div>
+                </div>
+              </div>
+            ))}
           </div>
         )}
 

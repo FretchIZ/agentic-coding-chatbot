@@ -18,8 +18,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Syntax check Track A, Track B, Multi-Cell & API
-        run: python3 -m py_compile step*.py review_cli.py generate_model_card.py biology_api_server.py multicell/*.py finetune_pretrained/step*.py tests/*.py
-      - name: Run all 23 ML & safety unit tests
+        run: python3 -m py_compile step*.py review_cli.py generate_model_card.py biology_api_server.py multicell/*.py finetune_pretrained/*.py tests/*.py
+      - name: Run all ML, safety, multi-cell & Phase 3 experiment tests
         run: python3 -m unittest discover -s tests -v
 
   web-serverless-biology-models:
@@ -42,8 +42,8 @@ jobs:
           if (sOk.status !== 'approved' || mOk.status !== 'approved' || mOk.approved_cells !== 2) process.exit(1);
           console.log('Parallel web serverless biology verification passed!');
           "
-      - name: Run BioScholar Phase 2 auth, isolation, literature & workflow tests
-        run: node --experimental-strip-types --test apps/web/tests/phase2-workflow.test.mjs
+      - name: Run BioScholar Phase 2, 2A & 2B automated tests
+        run: node --experimental-strip-types --test apps/web/tests/phase2-workflow.test.mjs apps/web/tests/phase2a-2b.test.mjs
       - name: 'notify vercel'
         uses: 'vercel/repository-dispatch/actions/status@v1'
         with:
