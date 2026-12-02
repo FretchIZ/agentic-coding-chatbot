@@ -1,11 +1,11 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Menu } from 'lucide-react';
 import { useSidebar } from '@/hooks/useSidebar';
 import {
   AppSidebar,
   MobileSidebarDrawer,
+  SidebarToggle,
   type SidebarConversation,
   type SidebarUser,
 } from '@/components/sidebar';
@@ -81,14 +81,7 @@ export function AppLayout({
       {/* Main flexible content area */}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex h-12 shrink-0 items-center gap-2 border-b border-[var(--sb-border)] bg-[var(--sb-bg-primary)] px-3 md:hidden">
-          <button
-            type="button"
-            onClick={openMobile}
-            aria-label="Open navigation menu"
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--sb-text-secondary)] hover:bg-[var(--sb-bg-hover)] hover:text-[var(--sb-text-primary)]"
-          >
-            <Menu className="h-5 w-5" />
-          </button>
+          <SidebarToggle collapsed={!mobileOpen} onToggle={openMobile} />
           <span className="text-sm font-semibold tracking-tight">{brandName}</span>
         </div>
         <main className="min-h-0 flex-1 overflow-hidden">{children}</main>
