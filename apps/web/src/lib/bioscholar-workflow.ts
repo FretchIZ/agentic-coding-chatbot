@@ -61,26 +61,112 @@ async function defaultNesteirModelComplete(
   return String(data?.content || data?.response || '').trim();
 }
 
-function buildEvidenceGroundedFallback(question: string, papers: RetrievedPaper[], retrievalError?: string): string {
+function extractCompleteSentences(text: string, query: string, maxSentences = 2): string {
+  const clean = (text || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return 'No abstract summary was provided by the publication index.';
+
+  const sentences = clean
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 25);
+
+  if (sentences.length === 0) {
+    return clean.endsWith('.') ? clean : `${clean}.`;
+  }
+
+  const qTerms = new Set(
+    query
+      .toLowerCase()
+      .replace(/[^a-z0-9+_-]+/g, ' ')
+      .split(/\s+/)
+      .filter((t) => t.length >= 3),
+  );
+
+  // Score sentences by query-term overlap while keeping original reading order
+  const scored = sentences.map((s, idx) => {
+    const lower = s.toLowerCase();
+    let hits = 0;
+    for (const term of qTerms) {
+      if (lower.includes(term)) hits++;
+    }
+    return { s, idx, hits };
+  });
+
+  const picked = scored
+    .sort((a, b) => b.hits - a.hits || a.idx - b.idx)
+    .slice(0, maxSentences)
+    .sort((a, b) => a.idx - b.idx)
+    .map((x) => (/[.!?]$/.test(x.s) ? x.s : `${x.s}.`));
+
+  return picked.join(' ');
+}
+
+function buildEvidenceGroundedFallback(
+  question: string,
+  papers: RetrievedPaper[],
+  level: 'beginner' | 'intermediate' | 'advanced' = 'intermediate',
+  retrievalError?: string,
+): string {
   if (papers.length === 0) {
     return [
-      `I could not retrieve peer-reviewed publications for "${question.slice(0, 120)}"${retrievalError ? ` (${retrievalError})` : ''}.`,
-      'Uncertainty: Without retrieved primary literature or an active server-side language model key, I will not fabricate scientific claims or citations. Please retry when literature retrieval is reachable or refine your biological keywords.',
-    ].join('\n\n');
+      '### Direct Summary',
+      `No matching peer-reviewed publications were found for **"${question.slice(0, 120)}"**${retrievalError ? ` (${retrievalError})` : ''}.`,
+      '',
+      '### How to Get a Better Answer',
+      '- Try including specific human gene symbols (e.g., `CD3D`, `MS4A1`, `TP53`), tissue names, or model names (`Geneformer`, `scGPT`, `ESM-2`, `AlphaFold`).',
+      '- Or open **/biology** to run the Single-Cell Classifier, Protein Lookup, or Dataset Explorer directly.',
+      '',
+      '### Limitations & Verification',
+      'Nesteir never fabricates scientific claims or citations when no peer-reviewed evidence is retrieved.',
+    ].join('\n');
   }
 
   const nonRetracted = papers.filter((p) => !p.retracted);
-  const bullets = nonRetracted.slice(0, 3).map((p) => {
+  if (nonRetracted.length === 0) {
+    return [
+      '### Direct Summary',
+      'The only matching records retrieved for this query are marked as **retracted** and were excluded.',
+      '',
+      '### Limitations & Verification',
+      'Please refine your query to retrieve non-retracted primary literature.',
+    ].join('\n');
+  }
+
+  const top = nonRetracted[0];
+  const topId = top.pmid ? `PMID:${top.pmid}` : `DOI:${top.doi}`;
+  const leadSummary = extractCompleteSentences(top.abstractText, question, 2);
+
+  const levelNote =
+    level === 'beginner'
+      ? 'Plain-language overview based on verified peer-reviewed sources:'
+      : level === 'advanced'
+        ? 'Technical evidence synthesis from retrieved primary & review literature:'
+        : 'Structured summary grounded in verified peer-reviewed literature:';
+
+  const takeaways = nonRetracted.slice(0, 3).map((p) => {
     const idTag = p.pmid ? `PMID:${p.pmid}` : `DOI:${p.doi}`;
-    const snippet = p.abstractText ? p.abstractText.slice(0, 260) : 'Abstract not provided by index.';
-    return `- **${p.title}** (${p.year ?? 'n.d.'}, ${p.publicationType}, ${idTag}): ${snippet}`;
+    const typeLabel =
+      p.publicationType === 'primary_research'
+        ? 'Primary study'
+        : p.publicationType === 'review'
+          ? 'Review'
+          : 'Preprint / Reference';
+    const summary = extractCompleteSentences(p.abstractText, question, 1);
+    return `- **${p.title}** (*${p.journal}, ${p.year ?? 'n.d.'}* • ${typeLabel} • ${idTag})\n  ${summary}`;
   });
 
   return [
-    `Retrieved ${nonRetracted.length} relevant publication(s) from Europe PMC / PubMed for your biology question:`,
-    ...bullets,
-    'Uncertainty: This summary reflects retrieved abstracts only (no generative model key was invoked). Review the linked primary articles for full experimental context and limitations.',
-  ].join('\n\n');
+    '### Direct Summary',
+    levelNote,
+    '',
+    `${leadSummary} (${topId})`,
+    '',
+    '### Key Evidence',
+    ...takeaways,
+    '',
+    '### Limitations & Verification',
+    'This answer is synthesized strictly from verified retrieved passages—open the linked references below to inspect full methods, sample sizes, and experimental conditions.',
+  ].join('\n');
 }
 
 export async function runAuthenticatedBiologyQA(
@@ -167,7 +253,7 @@ export async function runAuthenticatedBiologyQA(
     if (!answerText) throw new Error('EMPTY_LLM_RESPONSE');
   } catch {
     usedFallbackSynthesis = true;
-    answerText = buildEvidenceGroundedFallback(question, papers, retrievalError);
+    answerText = buildEvidenceGroundedFallback(question, papers, level, retrievalError);
   }
 
   // 6. Verify citations strictly against retrieved publications

@@ -501,10 +501,41 @@ export default function BiologyLabPage() {
             </div>
             <div className="rounded-2xl border bg-card p-6 space-y-3">
               <h2 className="font-semibold text-lg">UniProt + AlphaFold Result</h2>
-              {proteinResult ? (
-                <pre className="rounded-xl bg-muted/50 p-4 text-xs overflow-x-auto font-mono max-h-96">
-                  {JSON.stringify(proteinResult, null, 2)}
-                </pre>
+              {proteinResult?.record ? (
+                <div className="space-y-3 text-sm">
+                  <div className="rounded-xl border bg-background p-4 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-base">{proteinResult.record.geneName}</span>
+                      <span className="font-mono text-xs text-primary">{proteinResult.record.accession}</span>
+                    </div>
+                    <div className="text-xs font-medium text-foreground/90">{proteinResult.record.proteinName}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {proteinResult.record.organism} • {proteinResult.record.sequenceLength} amino acids
+                      {proteinResult.record.alphafold?.meanPlddt != null && (
+                        <> • AlphaFold pLDDT: <strong className="text-primary">{proteinResult.record.alphafold.meanPlddt}</strong></>
+                      )}
+                    </div>
+                    <p className="pt-2 text-xs leading-relaxed text-muted-foreground">
+                      {proteinResult.record.functionSummary}
+                    </p>
+                    <div className="flex flex-wrap gap-3 pt-2 text-xs">
+                      <a href={proteinResult.record.uniprotUrl} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">
+                        Open UniProt Entry →
+                      </a>
+                      <a href={proteinResult.record.alphafold.entryUrl} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">
+                        View AlphaFold 3D Structure →
+                      </a>
+                    </div>
+                  </div>
+                  <details className="text-xs text-muted-foreground">
+                    <summary className="cursor-pointer hover:text-foreground">Inspect raw API JSON</summary>
+                    <pre className="mt-2 rounded-xl bg-muted/50 p-3 overflow-x-auto font-mono max-h-56">
+                      {JSON.stringify(proteinResult, null, 2)}
+                    </pre>
+                  </details>
+                </div>
+              ) : proteinResult?.error ? (
+                <p className="text-sm text-destructive">{proteinResult.error}</p>
               ) : (
                 <p className="text-sm text-muted-foreground">Enter a human gene symbol (e.g., TP53 or CD3D) and click Lookup.</p>
               )}
