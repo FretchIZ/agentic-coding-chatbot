@@ -150,3 +150,40 @@ test('E2E Chat Test 3: Biosecurity safety gateway blocks unsafe prompt and offer
   assert.equal(result.statusCode, 403);
   assert.ok(result.safeAlternative?.includes('Safe educational alternative'));
 });
+
+test('E2E Chat Test 4: "what is DNA?" returns clear definition with verified Nature PMIDs', async () => {
+  const store = new MemoryBioScholarStore();
+  const { user } = await registerUser(store, {
+    email: 'dna-e2e@bio.edu',
+    password: 'StrongPassword!2026',
+  });
+  const conv = await store.createConversation(user.id, 'What is DNA?');
+  const question = 'what is DNA?';
+
+  const result = await runAuthenticatedBiologyQA(
+    store,
+    {
+      userId: user.id,
+      conversationId: conv.id,
+      question,
+      level: 'intermediate',
+    },
+    {
+      searchLiterature: async (q) => ({
+        papers: retrieveBiologyPassages(q, undefined, 3).map((p) => ({
+          ...p.chunk,
+          abstractText: p.chunk.text,
+        })),
+      }),
+    },
+  );
+
+  printChatTranscript('CHAT E2E #4 (WHAT IS DNA?)', question, result);
+
+  assert.equal(result.ok, true);
+  assert.equal(result.statusCode, 200);
+  assert.ok(result.assistantMessage?.content.includes('Deoxyribonucleic acid (DNA)'));
+  assert.ok(result.verifiedCitations?.some((c) => c.pmid === '13054692'));
+  assert.equal(result.unverifiedCitationIds?.length, 0);
+});
+
