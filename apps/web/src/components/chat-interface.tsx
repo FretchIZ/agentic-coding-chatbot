@@ -87,23 +87,14 @@ export default function ChatInterface({
     const textToSend = (overrideText ?? input).trim();
     if (!textToSend || isProcessing) return;
 
-    if (requiresAuth) {
-      toast.error('Please sign in to start a private biology conversation.');
-      return;
-    }
-
     let convId = conversation?.id || null;
-    if (!convId && onEnsureConversation) {
+    if (!requiresAuth && !convId && onEnsureConversation) {
       convId = await onEnsureConversation();
-    }
-    if (!convId) {
-      toast.error('Please sign in to save and restore private conversations.');
-      return;
     }
 
     const userMsg: Message = { role: 'user', content: textToSend };
     setMessages((prev) => [...prev, userMsg]);
-    onAddMessage(userMsg, convId);
+    if (convId) onAddMessage(userMsg, convId);
     setInput('');
     setIsProcessing(true);
 
@@ -112,7 +103,7 @@ export default function ChatInterface({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          conversationId: convId,
+          ...(convId ? { conversationId: convId } : {}),
           question: textToSend,
           level: agentMode ? 'advanced' : 'intermediate',
         }),
@@ -136,7 +127,7 @@ export default function ChatInterface({
         uncertaintyNote: data.uncertaintyNote,
       };
       setMessages((prev) => [...prev, assistantMsg]);
-      onAddMessage(assistantMsg, convId);
+      if (convId) onAddMessage(assistantMsg, convId);
     } catch (err: any) {
       toast.error(err?.message || 'Failed to send biology query.');
     } finally {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { BookOpen, FlaskConical, Settings } from 'lucide-react';
+import { BookOpen, Settings } from 'lucide-react';
 import { SidebarHeader } from './SidebarHeader';
 import { NewChatButton } from './NewChatButton';
 import { SearchChatsButton } from './SearchChatsButton';
@@ -78,13 +78,6 @@ export function AppSidebar({
       </div>
 
       <div className="space-y-0.5 px-3 pb-2">
-        <NavigationItem
-          icon={FlaskConical}
-          label="Biology Lab"
-          href="/biology"
-          collapsed={collapsed}
-          onClick={onNavigate}
-        />
         <NavigationItem
           icon={BookOpen}
           label="Explore Demo"

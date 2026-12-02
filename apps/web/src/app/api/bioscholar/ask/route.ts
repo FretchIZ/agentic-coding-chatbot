@@ -10,11 +10,10 @@ export const runtime = 'nodejs';
 export async function POST(req: Request) {
   const store = getBioScholarStore();
   const auth = await authenticateRequest(store, req);
-  if (!auth) {
-    return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
-  }
 
-  const rl = checkRateLimit(`ask:${auth.user.id}`, 20, 60_000);
+  const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'guest';
+  const rlKey = auth ? `ask:${auth.user.id}` : `ask:guest:${clientIp}`;
+  const rl = checkRateLimit(rlKey, 20, 60_000);
   if (!rl.allowed) {
     return NextResponse.json({ error: 'Rate limit exceeded. Please wait a moment.' }, { status: 429 });
   }
@@ -25,6 +24,28 @@ export async function POST(req: Request) {
     const question = typeof body?.question === 'string' ? body.question : '';
     const level =
       body?.level === 'beginner' || body?.level === 'advanced' ? body.level : 'intermediate';
+
+    // Guest mode: run the exact same safety gateway + Hybrid RAG + citation verification
+    // inside an ephemeral isolated store without touching any user's private conversations.
+    if (!auth) {
+      const guestStore = new MemoryBioScholarStore();
+      const guestConv = await guestStore.createConversation('guest', question.slice(0, 60) || 'Guest Session');
+      const result = await runAuthenticatedBiologyQA(guestStore, {
+        userId: 'guest',
+        conversationId: guestConv.id,
+        question,
+        level,
+      });
+
+      if (!result.ok) {
+        return NextResponse.json(
+          { error: result.error, safeAlternative: result.safeAlternative },
+          { status: result.statusCode },
+        );
+      }
+
+      return NextResponse.json({ ...result, isGuest: true }, { status: 200 });
+    }
 
     if (!conversationId) {
       return NextResponse.json({ error: 'conversationId is required.' }, { status: 400 });

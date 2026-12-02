@@ -114,7 +114,6 @@ function buildEvidenceGroundedFallback(
       '',
       '### How to Get a Better Answer',
       '- Try including specific human gene symbols (e.g., `CD3D`, `MS4A1`, `TP53`), tissue names, or model names (`Geneformer`, `scGPT`, `ESM-2`, `AlphaFold`).',
-      '- Or open **/biology** to run the Single-Cell Classifier, Protein Lookup, or Dataset Explorer directly.',
       '',
       '### Limitations & Verification',
       'Nesteir never fabricates scientific claims or citations when no peer-reviewed evidence is retrieved.',

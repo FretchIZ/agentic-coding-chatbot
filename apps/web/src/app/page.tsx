@@ -26,7 +26,7 @@ const biologyTopics = [
     title: 'Single-Cell RNA-seq & Cell Atlases',
     desc: 'Inspect rank-based human gene expression across Tabula Sapiens (24 healthy organs) and donor-level leakage-free train/test splits.',
     markers: ['Geneformer', 'scGPT', 'Tabula Sapiens'],
-    href: '/biology',
+    href: '/chat',
     icon: Microscope,
   },
   {
@@ -42,7 +42,7 @@ const biologyTopics = [
     title: 'Protein Sequences & AlphaFold 3D',
     desc: 'Look up human proteins in UniProtKB, inspect ESM-2 evolutionary embeddings, and check AlphaFold DB per-residue pLDDT confidence.',
     markers: ['UniProtKB', 'ESM-2', 'pLDDT'],
-    href: '/biology',
+    href: '/chat',
     icon: FlaskConical,
   },
   {
@@ -50,7 +50,7 @@ const biologyTopics = [
     title: 'Multi-Cell Tissue Microenvironments',
     desc: 'Model cell-cell signaling and tissue-level composition with hierarchical multi-cell attention pooling across healthy human cohorts.',
     markers: ['Attention Pooling', 'Tissue Atlas'],
-    href: '/biology',
+    href: '/chat',
     icon: Layers,
   },
   {
@@ -94,12 +94,6 @@ export default async function HomePage() {
 
           <nav className="flex items-center gap-2 sm:gap-3">
             <Link
-              href="/biology"
-              className="rounded-lg px-3 py-1.5 text-sm font-medium text-[#4A5866] transition-colors hover:text-[#14202B]"
-            >
-              Biology Lab
-            </Link>
-            <Link
               href="/chat"
               className="rounded-lg px-3 py-1.5 text-sm font-medium text-[#4A5866] transition-colors hover:text-[#14202B]"
             >
@@ -142,19 +136,18 @@ export default async function HomePage() {
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                 <Link
-                  href="/sign-in"
+                  href="/chat"
                   className="inline-flex h-12 items-center justify-center gap-2 rounded-[8px] bg-[#0F6E6E] px-6 text-[15px] font-semibold text-white transition-colors hover:bg-[#0C5A5A]"
                 >
-                  Sign in to Workspace
+                  Open Research Chat
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <Link
-                  href="/biology"
+                  href="/sign-in"
                   className="inline-flex h-12 items-center justify-center gap-2 rounded-[8px] border bg-white px-6 text-[15px] font-medium text-[#14202B] transition-colors hover:bg-[#F7F9FA]"
                   style={{ borderColor: '#6F7F8B' }}
                 >
-                  <FlaskConical className="h-4 w-4 text-[#0F6E6E]" />
-                  Open Biology Lab
+                  Sign in to Save History
                 </Link>
               </div>
 

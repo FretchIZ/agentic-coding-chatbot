@@ -52,15 +52,6 @@ export function SettingsMenu({
       <div className="space-y-0.5">
         <ThemeToggle />
 
-        <Link
-          href="/biology"
-          onClick={onClose}
-          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[var(--sb-text-primary)] transition-colors hover:bg-[var(--sb-bg-hover)]"
-        >
-          <ShieldCheck className="h-4 w-4 text-[var(--sb-accent)]" />
-          <span>Safety &amp; Model Card</span>
-        </Link>
-
         <div className="rounded-lg px-2.5 py-2 text-[11px] text-[var(--sb-text-secondary)]">
           <div className="mb-1 flex items-center gap-1.5 font-medium text-[var(--sb-text-primary)]">
             <Keyboard className="h-3.5 w-3.5" />
