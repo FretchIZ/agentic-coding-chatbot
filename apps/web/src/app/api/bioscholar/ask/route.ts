@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { authenticateRequest } from '@/lib/bioscholar-auth';
-import { getBioScholarStore } from '@/lib/bioscholar-store';
+import { getBioScholarStore, MemoryBioScholarStore } from '@/lib/bioscholar-store';
 import { runAuthenticatedBiologyQA } from '@/lib/bioscholar-workflow';
 import { checkRateLimit } from '@/lib/rate-limit';
 
@@ -28,6 +28,10 @@ export async function POST(req: Request) {
 
     if (!conversationId) {
       return NextResponse.json({ error: 'conversationId is required.' }, { status: 400 });
+    }
+
+    if (!process.env.DATABASE_URL && store instanceof MemoryBioScholarStore && conversationId.startsWith('conv_')) {
+      store.hydrateStatelessConversation(conversationId, auth.user.id, question.slice(0, 60));
     }
 
     const result = await runAuthenticatedBiologyQA(store, {

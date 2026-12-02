@@ -3,13 +3,66 @@
  * SHA-256 hashed session tokens, expiration, and HttpOnly cookie helpers.
  */
 
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'crypto';
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'crypto';
 import type { BioScholarStore, StoredSession, StoredUser } from './bioscholar-store.ts';
 
 export const SESSION_COOKIE_NAME = 'bioscholar_session';
 export const DEFAULT_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function getSigningSecret(): string {
+  return (
+    process.env.SESSION_SECRET ||
+    process.env.NEXTAUTH_SECRET ||
+    process.env.VERCEL_PROJECT_ID ||
+    'nesteir-dev-session-signing-key'
+  );
+}
+
+function signStatelessSession(payload: {
+  userId: string;
+  email: string;
+  name: string | null;
+  role: 'USER' | 'ADMIN';
+  exp: number;
+  nonce: string;
+}): string {
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = createHmac('sha256', getSigningSecret()).update(encoded).digest('hex');
+  return `v1.${encoded}.${sig}`;
+}
+
+function verifyStatelessSession(
+  rawToken: string,
+  now: Date,
+): { user: Omit<StoredUser, 'passwordHash'>; expiresAt: string } | null {
+  const parts = rawToken.split('.');
+  if (parts.length !== 3 || parts[0] !== 'v1') return null;
+  const [, encoded, sig] = parts;
+  const expectedSig = createHmac('sha256', getSigningSecret()).update(encoded).digest('hex');
+  const sigBuf = Buffer.from(sig, 'hex');
+  const expBuf = Buffer.from(expectedSig, 'hex');
+  if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) return null;
+
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+    if (!parsed?.userId || !parsed?.email || typeof parsed?.exp !== 'number') return null;
+    if (parsed.exp <= now.getTime()) return null;
+    return {
+      user: {
+        id: String(parsed.userId),
+        email: String(parsed.email),
+        name: parsed.name ?? null,
+        role: parsed.role === 'ADMIN' ? 'ADMIN' : 'USER',
+        createdAt: new Date(parsed.exp - DEFAULT_SESSION_TTL_MS).toISOString(),
+      },
+      expiresAt: new Date(parsed.exp).toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
 
 export function validateRegistrationInput(email: string, password: string): string | null {
   if (!email || !EMAIL_RE.test(email.trim())) {
@@ -89,8 +142,15 @@ export async function registerUser(
     passwordHash,
   });
 
-  const rawToken = generateRawSessionToken();
   const expiresAt = new Date(Date.now() + ttlMs);
+  const rawToken = signStatelessSession({
+    userId: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    exp: expiresAt.getTime(),
+    nonce: randomBytes(12).toString('hex'),
+  });
   await store.createSession({
     userId: user.id,
     tokenHash: hashSessionToken(rawToken),
@@ -110,8 +170,15 @@ export async function loginUser(
   const user = await store.findUserByEmail(input.email);
   if (!user || !verifyPassword(input.password, user.passwordHash)) return null;
 
-  const rawToken = generateRawSessionToken();
   const expiresAt = new Date(Date.now() + ttlMs);
+  const rawToken = signStatelessSession({
+    userId: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    exp: expiresAt.getTime(),
+    nonce: randomBytes(12).toString('hex'),
+  });
   await store.createSession({
     userId: user.id,
     tokenHash: hashSessionToken(rawToken),
@@ -122,6 +189,8 @@ export async function loginUser(
   return { user: safeUser, rawToken, expiresAt };
 }
 
+const revokedTokenHashes = new Set<string>();
+
 export async function authenticateToken(
   store: BioScholarStore,
   rawToken: string | null,
@@ -129,19 +198,38 @@ export async function authenticateToken(
 ): Promise<{ user: Omit<StoredUser, 'passwordHash'>; session: StoredSession } | null> {
   if (!rawToken) return null;
   const tokenHash = hashSessionToken(rawToken);
-  const session = await store.findSessionByTokenHash(tokenHash);
-  if (!session) return null;
+  if (revokedTokenHashes.has(tokenHash)) return null;
 
-  // Reject and purge expired sessions
-  if (new Date(session.expiresAt).getTime() <= now.getTime()) {
-    await store.deleteSessionByTokenHash(tokenHash);
-    return null;
+  const session = await store.findSessionByTokenHash(tokenHash);
+  if (session) {
+    if (new Date(session.expiresAt).getTime() <= now.getTime()) {
+      await store.deleteSessionByTokenHash(tokenHash);
+      return null;
+    }
+    const user = await store.findUserById(session.userId);
+    if (!user) return null;
+    const { passwordHash: _ignored, ...safeUser } = user;
+    return { user: safeUser, session };
   }
 
-  const user = await store.findUserById(session.userId);
-  if (!user) return null;
-  const { passwordHash: _ignored, ...safeUser } = user;
-  return { user: safeUser, session };
+  // Cross-container serverless fallback when DATABASE_URL is not configured
+  if (!process.env.DATABASE_URL) {
+    const verified = verifyStatelessSession(rawToken, now);
+    if (verified) {
+      return {
+        user: verified.user,
+        session: {
+          id: `stateless_${tokenHash.slice(0, 10)}`,
+          userId: verified.user.id,
+          tokenHash,
+          expiresAt: verified.expiresAt,
+          createdAt: verified.user.createdAt,
+        },
+      };
+    }
+  }
+
+  return null;
 }
 
 export async function authenticateRequest(
@@ -154,5 +242,7 @@ export async function authenticateRequest(
 
 export async function logoutToken(store: BioScholarStore, rawToken: string | null): Promise<void> {
   if (!rawToken) return;
-  await store.deleteSessionByTokenHash(hashSessionToken(rawToken));
+  const tokenHash = hashSessionToken(rawToken);
+  revokedTokenHashes.add(tokenHash);
+  await store.deleteSessionByTokenHash(tokenHash);
 }

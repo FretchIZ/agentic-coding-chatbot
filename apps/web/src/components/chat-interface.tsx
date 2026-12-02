@@ -209,41 +209,75 @@ export default function ChatInterface({
                 <p className="whitespace-pre-wrap text-sm leading-relaxed">{msg.content}</p>
               ) : (
                 <>
-                  {agentMode && (
-                    <div className="mb-1.5 flex items-center gap-1.5">
-                      <Terminal className="h-3.5 w-3.5 text-emerald-500" />
-                      <span className="text-xs font-medium text-emerald-500">Agent</span>
+                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-border/50 pb-2">
+                    <div className="flex items-center gap-1.5">
+                      {msg.citations && msg.citations.length > 0 ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                          Verified Literature • {msg.citations.length} {msg.citations.length === 1 ? 'Source' : 'Sources'}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                          Educational Synthesis
+                        </span>
+                      )}
                     </div>
-                  )}
-                  <Markdown content={msg.content} />
+                    {agentMode && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
+                        <Terminal className="h-3 w-3" />
+                        Advanced Mode
+                      </span>
+                    )}
+                  </div>
+                  <div className="prose-sm max-w-none leading-relaxed">
+                    <Markdown content={msg.content} />
+                  </div>
                   {msg.citations && msg.citations.length > 0 && (
-                    <div className="mt-3 space-y-1.5 border-t border-border/50 pt-2">
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                        Verified References ({msg.citations.length})
+                    <div className="mt-4 space-y-2 border-t border-border/50 pt-3">
+                      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        <span>Trusted Scientific Sources ({msg.citations.length})</span>
+                        <span className="font-normal normal-case">Click to inspect original record</span>
                       </div>
-                      {msg.citations.map((cit, idx) => (
-                        <a
-                          key={cit.pmid || cit.doi || idx}
-                          href={cit.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="block rounded-lg border bg-background/70 px-2.5 py-1.5 text-[11px] transition-colors hover:bg-background"
-                        >
-                          <div className="font-medium text-foreground">{cit.title}</div>
-                          <div className="text-muted-foreground">
-                            {cit.journal} ({cit.year ?? 'n.d.'}) • {cit.publicationType} •{' '}
-                            <span className="font-mono text-primary">
-                              {cit.pmid ? `PMID:${cit.pmid}` : `DOI:${cit.doi}`}
-                            </span>
-                          </div>
-                        </a>
-                      ))}
+                      <div className="grid grid-cols-1 gap-2">
+                        {msg.citations.map((cit, idx) => (
+                          <a
+                            key={cit.pmid || cit.doi || idx}
+                            href={cit.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="group block rounded-xl border border-border/70 bg-background/85 p-3 text-xs transition-all hover:border-primary/50 hover:bg-background"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="font-semibold text-foreground group-hover:text-primary transition-colors">
+                                {cit.title}
+                              </div>
+                              <span className="shrink-0 rounded-md bg-accent px-2 py-0.5 font-mono text-[10px] font-semibold text-accent-foreground">
+                                {cit.pmid ? `PMID:${cit.pmid}` : `DOI:${cit.doi}`}
+                              </span>
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                              <span>{cit.journal}</span>
+                              <span>•</span>
+                              <span>{cit.year ?? 'n.d.'}</span>
+                              <span>•</span>
+                              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase">
+                                {cit.publicationType === 'primary_research'
+                                  ? 'Primary Study'
+                                  : cit.publicationType === 'review'
+                                    ? 'Review'
+                                    : 'Reference'}
+                              </span>
+                            </div>
+                          </a>
+                        ))}
+                      </div>
                     </div>
                   )}
                   {msg.uncertaintyNote && (
-                    <p className="mt-2 text-[11px] italic text-muted-foreground">
+                    <div className="mt-3 rounded-xl border-l-2 border-primary bg-background/60 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+                      <span className="font-semibold text-foreground">Verification Note: </span>
                       {msg.uncertaintyNote}
-                    </p>
+                    </div>
                   )}
                   <div className="mt-2 flex items-center gap-1 border-t border-border/40 pt-1.5">
                     <button

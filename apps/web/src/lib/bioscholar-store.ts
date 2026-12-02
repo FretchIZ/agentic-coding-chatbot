@@ -158,6 +158,23 @@ export class MemoryBioScholarStore implements BioScholarStore {
     return { ...conv, messages: [...conv.messages] };
   }
 
+  /**
+   * Hydrates an existing conversation ID on a fresh serverless container when
+   * DATABASE_URL is not configured. Never overwrites a conversation owned by another user.
+   */
+  hydrateStatelessConversation(conversationId: string, userId: string, title?: string): void {
+    if (!conversationId || this.conversationsById.has(conversationId)) return;
+    const now = new Date().toISOString();
+    this.conversationsById.set(conversationId, {
+      id: conversationId,
+      userId,
+      title: title?.trim() || 'Biology Session',
+      messages: [],
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
   async updateConversationTitleForUser(conversationId: string, userId: string, title: string): Promise<boolean> {
     const conv = this.conversationsById.get(conversationId);
     if (!conv || conv.userId !== userId) return false;

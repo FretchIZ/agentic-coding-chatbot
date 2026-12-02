@@ -282,3 +282,44 @@ test('5. Graceful degradation when literature retrieval is offline (no fabricate
   assert.ok(res.uncertaintyNote?.toLowerCase().includes('no peer-reviewed publications'));
   assert.ok(res.assistantMessage?.content.includes('Network timeout'));
 });
+
+test('6. Cross-container stateless HMAC auth and safe conversation hydration preserve isolation', async () => {
+  const storeA = new MemoryBioScholarStore();
+  const storeB = new MemoryBioScholarStore();
+
+  const alice = await registerUser(storeA, {
+    email: 'stateless@bio.edu',
+    password: 'StatelessPass!2026',
+    name: 'Dr. Stateless',
+  });
+  const bob = await registerUser(storeA, {
+    email: 'other@bio.edu',
+    password: 'OtherPass!2026',
+  });
+
+  // Token minted on Container A authenticates cleanly on fresh Container B
+  const authOnB = await authenticateToken(storeB, alice.rawToken);
+  assert.ok(authOnB);
+  assert.equal(authOnB.user.id, alice.user.id);
+  assert.equal(authOnB.user.email, 'stateless@bio.edu');
+
+  // Tampered token is rejected on Container B
+  const tampered = `${alice.rawToken.slice(0, -4)}0000`;
+  assert.equal(await authenticateToken(storeB, tampered), null);
+
+  // Expired token is rejected on Container B
+  const farFuture = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  assert.equal(await authenticateToken(storeB, alice.rawToken, farFuture), null);
+
+  // Fresh Container B hydrates Alice's conversation ID safely
+  const aliceConv = await storeA.createConversation(alice.user.id, 'Cross-container chat');
+  storeB.hydrateStatelessConversation(aliceConv.id, alice.user.id, 'Cross-container chat');
+  const hydrated = await storeB.getConversationForUser(aliceConv.id, alice.user.id);
+  assert.ok(hydrated);
+  assert.equal(hydrated.userId, alice.user.id);
+
+  // Hydration NEVER overwrites a conversation already owned by Alice on Container A
+  storeA.hydrateStatelessConversation(aliceConv.id, bob.user.id, 'Hijack attempt');
+  assert.equal(await storeA.getConversationForUser(aliceConv.id, bob.user.id), null);
+});
+
