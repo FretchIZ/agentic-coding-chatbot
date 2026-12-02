@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Create an account{% endblock %}
+{% block content %}
+<form method="post" action="/signup" class="stack-lg">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <div class="stack-sm">
+    <h1>Create an account</h1>
+    <p class="subtitle">We will email a 30-minute verification link before activating your account.</p>
+  </div>
+
+  <div class="stack-md">
+    <div class="stack-sm">
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" autocomplete="username" required placeholder="you@example.com" value="{{ email or '' }}" />
+    </div>
+    <div class="stack-sm">
+      <label for="password">Password</label>
+      <div class="pw-row">
+        <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required placeholder="At least 12 characters" />
+        <button type="button" id="toggle-pw" class="btn-show" aria-label="Show password">Show</button>
+      </div>
+      <span style="font-size: 13px; color: #4A5866;">Minimum 12 characters. Special characters are not required; common or leaked passwords are rejected.</span>
+    </div>
+  </div>
+
+  <button type="submit" class="btn-primary">Create account</button>
+  <p class="center-note">Already have an account? <a href="/login">Sign in</a></p>
+</form>
+<script>
+  const pwInput = document.getElementById('password');
+  const toggleBtn = document.getElementById('toggle-pw');
+  toggleBtn.addEventListener('click', () => {
+    const showing = pwInput.type === 'text';
+    pwInput.type = showing ? 'password' : 'text';
+    toggleBtn.textContent = showing ? 'Show' : 'Hide';
+  });
+</script>
+{% endblock %}

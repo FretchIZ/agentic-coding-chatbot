@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Account{% endblock %}
+{% block content %}
+<div class="stack-lg">
+  <div class="stack-sm">
+    <h1>You're signed in</h1>
+    <p class="subtitle">Signed in as <strong>{{ user.email }}</strong>. Your session is verified and protected.</p>
+  </div>
+
+  {% if totp_uri %}
+    <div class="stack-md">
+      <p class="subtitle">Add this secret to your authenticator app, then enter a 6-digit code to enable 2FA:</p>
+      <div class="code-chip">{{ totp_secret }}</div>
+      <form method="post" action="/2fa/enable" class="stack-md">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="secret" value="{{ totp_secret }}" />
+        <input name="code" type="text" inputmode="numeric" maxlength="6" required placeholder="000000" class="code-input" />
+        <button type="submit" class="btn-primary">Enable two-step sign-in</button>
+      </form>
+    </div>
+  {% elif backup_codes %}
+    <div class="stack-md">
+      <p class="subtitle">Save these 10 single-use backup codes in a safe place. They will not be shown again.</p>
+      <div class="codes-grid">
+        {% for c in backup_codes %}
+          <div class="code-chip">{{ c }}</div>
+        {% endfor %}
+      </div>
+    </div>
+  {% elif not user.totp_secret %}
+    <a href="/2fa/setup" class="btn-primary" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;">Set up two-step sign-in (2FA)</a>
+  {% else %}
+    <p class="subtitle">Two-step sign-in (TOTP) is active on your account.</p>
+  {% endif %}
+
+  <form method="post" action="/logout">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <button type="submit" class="btn-secondary">Sign out</button>
+  </form>
+</div>
+{% endblock %}

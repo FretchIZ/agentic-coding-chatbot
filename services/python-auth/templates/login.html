@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block content %}
+<form method="post" action="/login" class="stack-lg">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <div class="stack-sm">
+    <h1>Sign in</h1>
+    <p class="subtitle">Use your email and password, or sign in with a passkey.</p>
+  </div>
+
+  <div class="stack-md">
+    <div class="stack-sm">
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" autocomplete="username" required placeholder="you@example.com" value="{{ email or '' }}" />
+    </div>
+    <div class="stack-sm">
+      <div class="row-between">
+        <label for="password">Password</label>
+        <a href="/forgot-password" style="font-size: 14px;">Forgot password?</a>
+      </div>
+      <div class="pw-row">
+        <input id="password" name="password" type="password" autocomplete="current-password" required placeholder="At least 12 characters" />
+        <button type="button" id="toggle-pw" class="btn-show" aria-label="Show password">Show</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="stack-md" style="gap: 12px;">
+    <button type="submit" class="btn-primary">Sign in</button>
+    <div class="divider">
+      <div class="divider-line"></div>
+      <span>or</span>
+      <div class="divider-line"></div>
+    </div>
+    <button type="button" id="passkey-btn" class="btn-secondary">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="8" cy="12" r="4"></circle>
+        <path d="M12 12h9"></path>
+        <path d="M18 12v3"></path>
+        <path d="M21 12v2"></path>
+      </svg>
+      Sign in with a passkey
+    </button>
+    <p id="passkey-notice" class="center-note" style="display: none; font-size: 13px;">Passkey sign-in is coming soon.</p>
+  </div>
+
+  <p class="center-note">New here? <a href="/signup">Create an account</a></p>
+</form>
+<script>
+  const pwInput = document.getElementById('password');
+  const toggleBtn = document.getElementById('toggle-pw');
+  toggleBtn.addEventListener('click', () => {
+    const showing = pwInput.type === 'text';
+    pwInput.type = showing ? 'password' : 'text';
+    toggleBtn.textContent = showing ? 'Show' : 'Hide';
+    toggleBtn.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+  });
+  document.getElementById('passkey-btn').addEventListener('click', () => {
+    document.getElementById('passkey-notice').style.display = 'block';
+  });
+</script>
+{% endblock %}

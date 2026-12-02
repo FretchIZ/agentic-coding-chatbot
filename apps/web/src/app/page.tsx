@@ -44,11 +44,14 @@ export default async function HomePage() {
             <Link href="/chat" className="rounded-lg px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
               Chat
             </Link>
+            <Link href="/sign-in" className="rounded-lg px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-muted">
+              Sign in
+            </Link>
             <Link
-              href="/chat"
+              href="/sign-up"
               className="inline-flex h-9 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
             >
-              Launch Workspace
+              Get Started
             </Link>
           </nav>
         </div>
@@ -67,10 +70,10 @@ export default async function HomePage() {
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
             <Link
-              href="/chat"
+              href="/sign-in"
               className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
             >
-              Open Biology Workspace
+              Sign in to Workspace
               <ArrowRight className="h-4 w-4" />
             </Link>
             <Link

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Enter your code{% endblock %}
+{% block content %}
+<form method="post" action="/login/2fa" class="stack-lg">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <div class="stack-sm">
+    <h1>Enter your code</h1>
+    <p class="subtitle">Open your authenticator app and type the 6-digit code to finish signing in.</p>
+  </div>
+
+  <div class="stack-sm">
+    <label for="code">6-digit code or backup code</label>
+    <input id="code" name="code" type="text" autocomplete="one-time-code" required placeholder="000000" class="code-input" />
+  </div>
+
+  <div class="stack-md" style="gap: 12px;">
+    <button type="submit" class="btn-primary">Verify and continue</button>
+    <a href="/login" class="btn-secondary">Back to sign in</a>
+  </div>
+
+  <p class="center-note">Lost your phone? Enter one of your 10 single-use backup codes (e.g. ABCD-EFGH) above.</p>
+</form>
+{% endblock %}
