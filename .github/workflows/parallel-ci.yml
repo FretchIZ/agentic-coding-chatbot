@@ -42,8 +42,8 @@ jobs:
           if (sOk.status !== 'approved' || mOk.status !== 'approved' || mOk.approved_cells !== 2) process.exit(1);
           console.log('Parallel web serverless biology verification passed!');
           "
-      - name: Run BioScholar Phase 2, 2A, 2B & Sidebar System automated tests
-        run: node --experimental-strip-types --test apps/web/tests/phase2-workflow.test.mjs apps/web/tests/phase2a-2b.test.mjs apps/web/tests/sidebar-system.test.mjs
+      - name: Run BioScholar Phase 2, 2A, 2B, Sidebar & RAG Benchmark tests
+        run: node --experimental-strip-types --test apps/web/tests/phase2-workflow.test.mjs apps/web/tests/phase2a-2b.test.mjs apps/web/tests/sidebar-system.test.mjs apps/web/tests/rag-and-benchmarks.test.mjs
       - name: 'notify vercel'
         uses: 'vercel/repository-dispatch/actions/status@v1'
         with:

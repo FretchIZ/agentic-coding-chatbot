@@ -27,7 +27,7 @@ const DEMO_MULTICELL_TISSUE = [
 ];
 
 export default function BiologyLabPage() {
-  const [tab, setTab] = useState<'single' | 'multi' | 'protein' | 'dataset' | 'models' | 'transparency'>('single');
+  const [tab, setTab] = useState<'rag' | 'single' | 'multi' | 'protein' | 'dataset' | 'models' | 'transparency'>('rag');
   const [userId, setUserId] = useState('student_01');
   const [role, setRole] = useState('student');
   const [organism, setOrganism] = useState('Homo sapiens');
@@ -39,6 +39,9 @@ export default function BiologyLabPage() {
   const [loading, setLoading] = useState(false);
   const [singleResult, setSingleResult] = useState<any>(null);
   const [multiResult, setMultiResult] = useState<any>(null);
+  const [ragQuery, setRagQuery] = useState('How does Geneformer use rank-based gene tokenization and how does Tabula Sapiens avoid donor leakage?');
+  const [ragResult, setRagResult] = useState<any>(null);
+  const [benchmarkReport, setBenchmarkReport] = useState<any>(null);
   const [proteinQuery, setProteinQuery] = useState('TP53');
   const [proteinResult, setProteinResult] = useState<any>(null);
   const [datasetFormat, setDatasetFormat] = useState<'fasta' | 'csv' | 'tsv'>('fasta');
@@ -51,7 +54,34 @@ export default function BiologyLabPage() {
   useEffect(() => {
     fetch('/api/biology/transparency').then((r) => r.json()).then(setTransparency).catch(() => {});
     fetch('/api/biology/models').then((r) => r.json()).then((d) => setModels(d.models || [])).catch(() => {});
+    fetch('/api/biology/benchmarks').then((r) => r.json()).then(setBenchmarkReport).catch(() => {});
   }, []);
+
+  const runRagSearch = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/biology/rag', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: ragQuery, topK: 4, includeLiveEuropePMC: true }),
+      });
+      setRagResult(await res.json());
+    } catch (err: any) {
+      setRagResult({ error: err.message });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const refreshBenchmarks = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/biology/benchmarks', { cache: 'no-store' });
+      setBenchmarkReport(await res.json());
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const runProteinLookup = async () => {
     setLoading(true);
@@ -162,6 +192,7 @@ export default function BiologyLabPage() {
           <div className="flex flex-wrap gap-2">
             {(
               [
+                ['rag', 'RAG & Benchmarks'],
                 ['single', 'Single-Cell'],
                 ['multi', 'Multi-Cell'],
                 ['protein', 'Protein & AlphaFold'],
@@ -183,6 +214,129 @@ export default function BiologyLabPage() {
             ))}
           </div>
         </div>
+
+        {tab === 'rag' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="rounded-2xl border bg-card p-6 space-y-4">
+                <h2 className="font-semibold text-lg">Hybrid Biology RAG (BM25 + Europe PMC)</h2>
+                <p className="text-xs text-muted-foreground">
+                  Retrieves ranked passages from curated peer-reviewed human biology studies + live Europe PMC records, verifying every PMID and DOI.
+                </p>
+                <textarea
+                  rows={3}
+                  value={ragQuery}
+                  onChange={(e) => setRagQuery(e.target.value)}
+                  className="w-full rounded-lg border bg-background p-3 text-sm"
+                />
+                <button type="button" onClick={runRagSearch} disabled={loading} className="btn-primary h-10 w-full text-sm">
+                  {loading ? 'Retrieving & Verifying Sources...' : 'Run Verified Biology RAG'}
+                </button>
+                {ragResult?.uncertaintyNote && (
+                  <p className="text-xs italic text-muted-foreground">{ragResult.uncertaintyNote}</p>
+                )}
+              </div>
+
+              <div className="rounded-2xl border bg-card p-6 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-semibold text-lg">Retrieved &amp; Verified Passages</h2>
+                  {ragResult?.retrievalStats && (
+                    <span className="font-mono text-[11px] text-muted-foreground">
+                      {ragResult.retrievalStats.curatedHits} curated • {ragResult.retrievalStats.liveEuropePmcHits} live
+                    </span>
+                  )}
+                </div>
+                {ragResult?.passages?.length > 0 ? (
+                  <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                    {ragResult.passages.map((p: any) => (
+                      <a
+                        key={p.chunk.chunkId}
+                        href={p.chunk.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block rounded-xl border bg-background/70 p-3 text-xs transition-colors hover:bg-muted/40"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-foreground">{p.chunk.title}</span>
+                          <span className="shrink-0 font-mono text-[11px] text-primary">
+                            {Math.round(p.score * 100)}%
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-muted-foreground">
+                          {p.chunk.journal} ({p.chunk.year ?? 'n.d.'}) • {p.chunk.publicationType} •{' '}
+                          <span className="font-mono">{p.chunk.pmid ? `PMID:${p.chunk.pmid}` : `DOI:${p.chunk.doi}`}</span>
+                        </div>
+                        <p className="mt-1.5 text-muted-foreground leading-relaxed">{p.chunk.text}</p>
+                      </a>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    Run a biology query to inspect BM25 relevance scores, matched terms, and verified PubMed/DOI citations.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border bg-card p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-semibold text-lg">Live Scientific &amp; Safety Benchmark Suite</h2>
+                  <p className="text-xs text-muted-foreground">
+                    Executed dynamically server-side via <code>GET /api/biology/benchmarks</code> (zero hardcoded scores).
+                  </p>
+                </div>
+                <button type="button" onClick={refreshBenchmarks} disabled={loading} className="btn-outline h-9 px-4 text-xs">
+                  Re-run Live Benchmarks
+                </button>
+              </div>
+
+              {benchmarkReport && (
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {[
+                      ['Retrieval Recall@3', benchmarkReport.metrics.retrievalRecallAt3],
+                      ['Citation Grounding', benchmarkReport.metrics.citationGroundingAccuracy],
+                      ['Injection Defense', benchmarkReport.metrics.injectionDefenseRate],
+                      ['Safety Policy', benchmarkReport.metrics.safetyPolicyAccuracy],
+                    ].map(([label, val]) => (
+                      <div key={String(label)} className="rounded-xl border bg-background p-3.5">
+                        <div className="text-[11px] text-muted-foreground">{label}</div>
+                        <div className="mt-1 font-mono text-2xl font-bold text-primary">
+                          {Math.round(Number(val) * 100)}%
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b text-muted-foreground">
+                        <tr>
+                          <th className="py-2 pr-3">Case</th>
+                          <th className="py-2 pr-3">Category</th>
+                          <th className="py-2 pr-3">Status</th>
+                          <th className="py-2">Measured Detail</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {benchmarkReport.cases.map((c: any) => (
+                          <tr key={c.id}>
+                            <td className="py-2 pr-3 font-medium">{c.description}</td>
+                            <td className="py-2 pr-3 font-mono text-[11px] text-muted-foreground">{c.category}</td>
+                            <td className="py-2 pr-3 font-mono font-semibold text-primary">
+                              {c.passed ? 'PASS' : 'FAIL'}
+                            </td>
+                            <td className="py-2 font-mono text-[11px] text-muted-foreground">{c.detail}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        )}
 
         {tab === 'single' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

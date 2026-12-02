@@ -17,6 +17,7 @@ import {
   verifyCitations,
   type RetrievedPaper,
 } from './literature.ts';
+import { retrieveBiologyPassages } from './biology-rag.ts';
 
 export interface AskBiologyInput {
   userId: string;
@@ -116,8 +117,25 @@ export async function runAuthenticatedBiologyQA(
     };
   }
 
-  // 3. Retrieve reputable scientific literature (Europe PMC / PubMed)
-  const retriever = deps?.searchLiterature ?? ((q: string) => searchEuropePMC(q, 4));
+  // 3. Retrieve reputable scientific literature (Hybrid Curated BM25 RAG + Live Europe PMC)
+  const defaultHybridRetriever = async (q: string) => {
+    const curatedPapers: RetrievedPaper[] = retrieveBiologyPassages(q, undefined, 3).map((p) => ({
+      ...p.chunk,
+      abstractText: p.chunk.text,
+    }));
+    const live = await searchEuropePMC(q, 3);
+    const seen = new Set(curatedPapers.map((p) => (p.pmid || p.doi || '').toLowerCase()));
+    const merged = [...curatedPapers];
+    for (const lp of live.papers) {
+      const k = (lp.pmid || lp.doi || '').toLowerCase();
+      if (k && !seen.has(k)) {
+        seen.add(k);
+        merged.push(lp);
+      }
+    }
+    return { papers: merged.slice(0, 5), retrievalError: live.retrievalError };
+  };
+  const retriever = deps?.searchLiterature ?? defaultHybridRetriever;
   const { papers, retrievalError } = await retriever(question);
   const evidenceBlock = buildUntrustedEvidenceBlock(papers);
 
