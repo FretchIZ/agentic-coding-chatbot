@@ -112,6 +112,7 @@ export function AppSidebar({
 
       <SettingsMenu
         open={settingsOpen}
+        collapsed={collapsed}
         onClose={() => setSettingsOpen(false)}
         onSignOut={onSignOut}
         isAuthenticated={Boolean(user)}

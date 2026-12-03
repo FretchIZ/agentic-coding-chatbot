@@ -7,6 +7,7 @@ import { ThemeToggle } from './ThemeToggle';
 
 interface SettingsMenuProps {
   open: boolean;
+  collapsed?: boolean;
   onClose: () => void;
   onSignOut?: () => void;
   isAuthenticated?: boolean;
@@ -14,6 +15,7 @@ interface SettingsMenuProps {
 
 export function SettingsMenu({
   open,
+  collapsed = false,
   onClose,
   onSignOut,
   isAuthenticated = false,
@@ -33,7 +35,11 @@ export function SettingsMenu({
     <div
       role="dialog"
       aria-label="Workspace settings"
-      className="absolute bottom-16 left-2 right-2 z-50 rounded-[var(--sb-radius)] border border-[var(--sb-border)] bg-[var(--sb-bg-secondary)] p-2 shadow-xl"
+      className={`absolute z-50 rounded-[var(--sb-radius)] border border-[var(--sb-border)] bg-[var(--sb-bg-secondary)] p-2.5 shadow-xl ${
+        collapsed
+          ? 'bottom-3 left-[calc(100%+8px)] w-64'
+          : 'bottom-16 left-2 right-2 min-w-[236px]'
+      }`}
     >
       <div className="mb-1 flex items-center justify-between px-2 py-1">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--sb-text-secondary)]">
