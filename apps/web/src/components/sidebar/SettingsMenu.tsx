@@ -43,7 +43,7 @@ export function SettingsMenu({
     >
       <div className="mb-1 flex items-center justify-between px-2 py-1">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--sb-text-secondary)]">
-          Settings
+          Nesteir Settings
         </span>
         <button
           type="button"

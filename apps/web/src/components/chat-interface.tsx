@@ -399,7 +399,7 @@ export default function ChatInterface({
                             const blob = new Blob([msg.content], { type: 'text/plain' });
                             const a = document.createElement('a');
                             a.href = URL.createObjectURL(blob);
-                            a.download = 'bioscholar-response.txt';
+                            a.download = 'nesteir-response.txt';
                             a.click();
                             URL.revokeObjectURL(a.href);
                           }}

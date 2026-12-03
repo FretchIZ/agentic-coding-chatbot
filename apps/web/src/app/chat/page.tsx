@@ -14,8 +14,8 @@ export default function ChatPage() {
 
   return (
     <AppLayout
-      brandName="BioScholar AI"
-      brandInitial="B"
+      brandName="Nesteir"
+      brandInitial="N"
       conversations={list}
       activeId={activeId}
       user={user}
