@@ -204,18 +204,38 @@ export async function runAuthenticatedBiologyQA(
 
   // 3. Retrieve reputable scientific literature (Hybrid Curated BM25 RAG + Live Europe PMC)
   const defaultHybridRetriever = async (q: string) => {
-    const curatedPapers: RetrievedPaper[] = retrieveBiologyPassages(q, undefined, 3).map((p) => ({
-      ...p.chunk,
-      abstractText: p.chunk.text,
-    }));
-    const live = await searchEuropePMC(q, 3);
-    const seen = new Set(curatedPapers.map((p) => (p.pmid || p.doi || '').toLowerCase()));
-    const merged = [...curatedPapers];
-    for (const lp of live.papers) {
-      const k = (lp.pmid || lp.doi || '').toLowerCase();
+    const GENERIC_BIO_TERMS = new Set(['human', 'cell', 'gene', 'biology', 'model', 'network', 'single', 'single-cell']);
+    const rankedCurated = retrieveBiologyPassages(q, undefined, 3);
+    const strongCurated: RetrievedPaper[] = rankedCurated
+      .filter((p) => {
+        const specificMatches = p.matchedTerms.filter((t) => !GENERIC_BIO_TERMS.has(t));
+        return specificMatches.length >= 1 && (p.matchedTerms.length >= 2 || specificMatches.length >= 1);
+      })
+      .map((p) => ({
+        ...p.chunk,
+        abstractText: p.chunk.text,
+      }));
+
+    const live = await searchEuropePMC(q, 4);
+
+    // Put live Europe PMC papers FIRST unless a curated reference strongly matches specific query terms
+    const hasExactCuratedHit = rankedCurated.some((p) => {
+      const specificMatches = p.matchedTerms.filter((t) => !GENERIC_BIO_TERMS.has(t));
+      return specificMatches.length >= 2 || p.matchedTerms.some((t) =>
+        ['geneformer', 'scgpt', 'esm-2', 'alphafold', 'tabula', 'dnabert-2', 'pbmc', 'dna', 'pneumonia', 'vaccine'].includes(t),
+      );
+    });
+
+    const primaryList = hasExactCuratedHit ? strongCurated : live.papers;
+    const secondaryList = hasExactCuratedHit ? live.papers : strongCurated;
+
+    const seen = new Set<string>();
+    const merged: RetrievedPaper[] = [];
+    for (const paper of [...primaryList, ...secondaryList]) {
+      const k = (paper.pmid || paper.doi || paper.title || '').toLowerCase();
       if (k && !seen.has(k)) {
         seen.add(k);
-        merged.push(lp);
+        merged.push(paper);
       }
     }
     return { papers: merged.slice(0, 5), retrievalError: live.retrievalError };
