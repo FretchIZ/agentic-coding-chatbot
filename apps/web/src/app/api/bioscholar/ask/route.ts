@@ -11,21 +11,34 @@ export async function POST(req: Request) {
   const store = getBioScholarStore();
   const auth = await authenticateRequest(store, req);
 
-  const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'guest';
+  const clientIp =
+    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    req.headers.get('x-real-ip')?.trim() ||
+    'unknown';
   const rlKey = auth ? `ask:${auth.user.id}` : `ask:guest:${clientIp}`;
   const rl = checkRateLimit(rlKey, 20, 60_000);
   if (!rl.allowed) {
-    return NextResponse.json({ error: 'Rate limit exceeded. Please wait a moment.' }, { status: 429 });
+    const retryAfter = Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 1000));
+    return NextResponse.json(
+      { error: `Rate limit exceeded. Please wait ${retryAfter}s and try again.`, retryAfterSeconds: retryAfter },
+      { status: 429, headers: { 'Retry-After': String(retryAfter) } },
+    );
+  }
+
+  let body: any;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON request payload.' }, { status: 400 });
   }
 
   try {
-    const body = await req.json();
     const conversationId = typeof body?.conversationId === 'string' ? body.conversationId.trim() : '';
     const question = typeof body?.question === 'string' ? body.question : '';
     const level =
       body?.level === 'beginner' || body?.level === 'advanced' ? body.level : 'intermediate';
 
-    // Guest mode: run the exact same safety gateway + Hybrid RAG + citation verification
+    // Guest mode: run the exact same 4-agent safety + Hybrid RAG + citation verification
     // inside an ephemeral isolated store without touching any user's private conversations.
     if (!auth) {
       const guestStore = new MemoryBioScholarStore();
@@ -39,7 +52,7 @@ export async function POST(req: Request) {
 
       if (!result.ok) {
         return NextResponse.json(
-          { error: result.error, safeAlternative: result.safeAlternative },
+          { error: result.error, safeAlternative: result.safeAlternative, agentTrace: result.agentTrace },
           { status: result.statusCode },
         );
       }
@@ -64,13 +77,17 @@ export async function POST(req: Request) {
 
     if (!result.ok) {
       return NextResponse.json(
-        { error: result.error, safeAlternative: result.safeAlternative },
+        { error: result.error, safeAlternative: result.safeAlternative, agentTrace: result.agentTrace },
         { status: result.statusCode },
       );
     }
 
     return NextResponse.json(result, { status: 200 });
-  } catch {
-    return NextResponse.json({ error: 'Invalid request payload.' }, { status: 400 });
+  } catch (err) {
+    console.error('[api/bioscholar/ask] Unexpected error:', err);
+    return NextResponse.json(
+      { error: 'An unexpected server error occurred while verifying your biology query.' },
+      { status: 500 },
+    );
   }
 }

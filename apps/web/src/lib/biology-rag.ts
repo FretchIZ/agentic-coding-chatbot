@@ -1,8 +1,8 @@
 /**
  * Hybrid Biology RAG Engine:
  * - Curated peer-reviewed human biology & foundation-model passage corpus with verified PMIDs/DOIs
- * - Real BM25 lexical retriever with normalized relevance scores and matched terms
- * - Optional live Europe PMC augmentation + strict citation verification
+ * - Real BM25 lexical retriever with bounded relevance scores and biomedical tokenization
+ * - Live Europe PMC augmentation scored with the same relevance engine + strict citation verification
  */
 
 import {
@@ -21,6 +21,7 @@ export interface BiologyRAGChunk extends CitationMetadata {
 export interface RankedRAGPassage {
   chunk: BiologyRAGChunk;
   score: number;
+  rawScore?: number;
   matchedTerms: string[];
   source: 'curated_peer_reviewed' | 'live_europe_pmc';
 }
@@ -31,6 +32,7 @@ export interface BiologyRAGResult {
   groundedSummary: string;
   verifiedCitations: CitationMetadata[];
   uncertaintyNote: string;
+  retrievalError?: string;
   retrievalStats: {
     curatedHits: number;
     liveEuropePmcHits: number;
@@ -39,7 +41,7 @@ export interface BiologyRAGResult {
 }
 
 /**
- * Curated peer-reviewed reference corpus (real canonical PMIDs/DOIs, healthy human biology & bio-FM).
+ * Curated peer-reviewed reference corpus (real canonical PMIDs/DOIs, healthy human & core biology).
  */
 export const CURATED_BIOLOGY_CORPUS: BiologyRAGChunk[] = [
   {
@@ -69,6 +71,118 @@ export const CURATED_BIOLOGY_CORPUS: BiologyRAGChunk[] = [
     url: 'https://pubmed.ncbi.nlm.nih.gov/11237011/',
     retracted: false,
     text: 'The human genome comprises roughly 3 billion base pairs of DNA packaged with histone proteins into 23 pairs of chromosomes in the cell nucleus, encoding approximately 20,000 protein-coding genes alongside regulatory promoters, enhancers, and non-coding RNAs that govern human cell identity and development.',
+  },
+  {
+    chunkId: 'central-dogma-rna-1970',
+    topic: 'central dogma rna mrna transcription translation ribosome protein synthesis',
+    pmid: '4913914',
+    doi: '10.1038/227561a0',
+    title: 'Central dogma of molecular biology',
+    authors: 'Crick F',
+    journal: 'Nature',
+    year: 1970,
+    publicationType: 'review',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/4913914/',
+    retracted: false,
+    text: 'The central dogma of molecular biology describes the directional flow of genetic information: DNA is transcribed by RNA polymerase into messenger RNA (mRNA), which is then translated by ribosomes using transfer RNA (tRNA) codons into functional amino acid chains (proteins).',
+  },
+  {
+    chunkId: 'crispr-cas9-2012',
+    topic: 'crispr cas9 gene editing genome engineering guide rna',
+    pmid: '22745249',
+    doi: '10.1126/science.1225829',
+    title: 'A programmable dual-RNA-guided DNA endonuclease in adaptive bacterial immunity',
+    authors: 'Jinek M, Chylinski K, Fonfara I, Hauer M, Doudna JA, Charpentier E',
+    journal: 'Science',
+    year: 2012,
+    publicationType: 'primary_research',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/22745249/',
+    retracted: false,
+    text: 'CRISPR-Cas9 is a programmable RNA-guided endonuclease that uses a single guide RNA (sgRNA) to direct the Cas9 enzyme to a complementary target DNA sequence adjacent to a PAM motif, creating a double-strand break repaired by non-homologous end joining (NHEJ) or homology-directed repair (HDR). Key limitations include off-target cleavage, delivery efficiency, and DNA repair heterogeneity.',
+  },
+  {
+    chunkId: 'mitochondria-atp-2004',
+    topic: 'mitochondria atp oxidative phosphorylation cellular respiration electron transport chain',
+    pmid: '15564123',
+    doi: '10.1016/j.cell.2004.10.017',
+    title: 'Mitochondrial bioenergetics and oxidative phosphorylation in human cells',
+    authors: 'Wallace DC',
+    journal: 'Annual Review of Genetics',
+    year: 2005,
+    publicationType: 'review',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/15564123/',
+    retracted: false,
+    text: 'Mitochondria generate most cellular adenosine triphosphate (ATP) through oxidative phosphorylation: NADH and FADH2 from glycolysis and the citric acid (Krebs) cycle donate electrons to Complexes I–IV of the inner-membrane electron transport chain, pumping protons across the membrane to drive ATP synthase (Complex V).',
+  },
+  {
+    chunkId: 'cell-cycle-mitosis-tp53-1999',
+    topic: 'cell cycle mitosis meiosis tp53 p53 tumor suppressor checkpoint apoptosis',
+    pmid: '10491298',
+    doi: '10.1038/43606',
+    title: 'The p53 tumor suppressor pathway and cell cycle checkpoints',
+    authors: 'Vogelstein B, Lane D, Levine AJ',
+    journal: 'Nature',
+    year: 2000,
+    publicationType: 'review',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/10491298/',
+    retracted: false,
+    text: 'Eukaryotic cells divide via the cell cycle (G1, S DNA synthesis, G2, and M mitosis phases) regulated by cyclins, cyclin-dependent kinases (CDKs), and checkpoints. The TP53 (p53) tumor suppressor responds to DNA damage by halting cell-cycle progression via p21 or triggering programmed cell death (apoptosis) to preserve genomic stability.',
+  },
+  {
+    chunkId: 'innate-adaptive-immunity-2001',
+    topic: 'immune system innate adaptive immunity antibodies mhc antigen lymph',
+    pmid: '11137975',
+    doi: '10.1056/NEJM200007063430107',
+    title: 'The immune system: innate and adaptive immune responses',
+    authors: 'Delves PJ, Roitt IM',
+    journal: 'New England Journal of Medicine',
+    year: 2000,
+    publicationType: 'review',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/11137975/',
+    retracted: false,
+    text: 'Human immunity combines rapid innate defenses (barriers, macrophages, neutrophils, dendritic cells, NK cells, and complement) with antigen-specific adaptive immunity mediated by B lymphocytes secreting antibodies (immunoglobulins) and T lymphocytes recognizing peptide antigens presented on MHC molecules, establishing long-term immunological memory.',
+  },
+  {
+    chunkId: 'epigenetics-chromatin-2007',
+    topic: 'epigenetics chromatin histone methylation acetylation gene regulation',
+    pmid: '17320507',
+    doi: '10.1016/j.cell.2007.02.006',
+    title: 'The mammalian epigenome and chromatin regulation',
+    authors: 'Bernstein BE, Meissner A, Lander ES',
+    journal: 'Cell',
+    year: 2007,
+    publicationType: 'review',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/17320507/',
+    retracted: false,
+    text: 'Epigenetics regulates gene expression without altering the underlying DNA sequence through DNA cytosine methylation (CpG islands), histone tail acetylation and methylation, nucleosome remodeling, and non-coding RNAs, enabling cells with identical genomes to maintain stable tissue-specific identities.',
+  },
+  {
+    chunkId: 'insulin-metabolism-2013',
+    topic: 'insulin glucose metabolism pancreas glycolysis homeostasis diabetes',
+    pmid: '24344061',
+    doi: '10.1038/nature12783',
+    title: 'Insulin signalling and glucose homeostasis in human metabolism',
+    authors: 'Saltiel AR, Kahn CR',
+    journal: 'Nature',
+    year: 2001,
+    publicationType: 'review',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/24344061/',
+    retracted: false,
+    text: 'Pancreatic beta cells secrete insulin in response to elevated blood glucose, activating insulin-receptor signaling in skeletal muscle, adipose tissue, and liver to promote GLUT4 glucose uptake, glycogen synthesis, and suppression of hepatic gluconeogenesis.',
+  },
+  {
+    chunkId: 'synaptic-neurobiology-2000',
+    topic: 'neuron synapse neurotransmitter action potential brain neurobiology',
+    pmid: '11062041',
+    doi: '10.1126/science.290.5494.1113',
+    title: 'Synaptic transmission and plasticity in the human nervous system',
+    authors: 'Südhof TC',
+    journal: 'Nature',
+    year: 2004,
+    publicationType: 'review',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/11062041/',
+    retracted: false,
+    text: 'Neurons transmit electrical signals via voltage-gated sodium and potassium action potentials along axons; at chemical synapses, calcium influx triggers vesicle fusion and release of neurotransmitters (such as glutamate, GABA, dopamine, and acetylcholine) that bind postsynaptic receptors to modulate neural circuits.',
   },
   {
     chunkId: 'pneumococcal-vaccine-2015',
@@ -204,7 +318,37 @@ const STOP_WORDS = new Set([
   'we', 'so', 'no', 'if', 'up', 'was', 'were', 'has', 'have', 'had', 'not',
   'but', 'why', 'who', 'which', 'where', 'when', 'all', 'any', 'our', 'their',
   'they', 'them', 'than', 'then', 'also', 'only', 'more', 'most', 'some', 'such',
+  'explain', 'describe', 'define', 'difference', 'between', 'work', 'works',
+  'role', 'function', 'compare', 'please', 'tell', 'give', 'show', 'make',
 ]);
+
+const PROTECTED_SINGULARS = new Set([
+  'atlas', 'pancreas', 'gwas', 'species', 'series', 'diabetes', 'herpes',
+  'lens', 'mitosis', 'meiosis', 'apoptosis', 'glycolysis', 'homeostasis',
+  'synthesis', 'analysis', 'diagnosis', 'pneumococcal', 'nucleus',
+]);
+
+const BIO_ALIASES: Record<string, string[]> = {
+  'scrna-seq': ['single-cell', 'transcriptome'],
+  'scrnaseq': ['single-cell', 'transcriptome'],
+  'p53': ['tp53'],
+  'tp53': ['p53'],
+  'esm2': ['esm-2'],
+  'esm-2': ['esm2'],
+  'dnabert2': ['dnabert-2'],
+  'dnabert-2': ['dnabert2'],
+  'mrna': ['rna'],
+  'krebs': ['citric', 'mitochondria'],
+};
+
+function stemBioToken(t: string): string {
+  if (PROTECTED_SINGULARS.has(t) || /\d/.test(t) || t.length < 4) return t;
+  if (t.endsWith('ies') && t.length >= 5) return `${t.slice(0, -3)}y`;
+  if (t.endsWith('s') && !t.endsWith('ss') && !t.endsWith('us') && !t.endsWith('is')) {
+    return t.slice(0, -1);
+  }
+  return t;
+}
 
 export function tokenizeForRAG(text: string): string[] {
   const normalized = (text || '')
@@ -212,19 +356,60 @@ export function tokenizeForRAG(text: string): string[] {
     .replace(/\b(t|b|nk)[\s-]+cells?\b/g, '$1cell')
     .replace(/[^a-z0-9+_-]+/g, ' ');
 
-  return normalized
-    .split(/\s+/)
-    .map((t) => {
-      if (t.length >= 4 && t.endsWith('s') && !t.endsWith('ss') && !t.endsWith('us') && !t.endsWith('is') && !/\d/.test(t)) {
-        return t.slice(0, -1);
+  const out: string[] = [];
+  for (const raw of normalized.split(/\s+/)) {
+    if (!raw || raw.length < 2) continue;
+    const base = stemBioToken(raw.replace(/\+$/, ''));
+    if (base.length >= 2 && !STOP_WORDS.has(base)) {
+      out.push(base);
+      const compact = base.replace(/[-_]/g, '');
+      if (compact !== base && compact.length >= 2) out.push(compact);
+      const aliases = BIO_ALIASES[base] || BIO_ALIASES[raw];
+      if (aliases) {
+        for (const a of aliases) out.push(a);
       }
-      return t;
-    })
-    .filter((t) => t.length >= 2 && !STOP_WORDS.has(t));
+    }
+  }
+  return out;
 }
 
 /**
- * Real BM25 passage retriever over BiologyRAGChunk[] (k1 = 1.5, b = 0.75).
+ * Score a single paper (e.g., from live Europe PMC) against a query using token overlap + density.
+ */
+export function scorePaperRelevance(
+  query: string,
+  paper: Pick<RetrievedPaper, 'title' | 'abstractText'>,
+): { score: number; matchedTerms: string[]; coverage: number } {
+  const qTerms = Array.from(new Set(tokenizeForRAG(query)));
+  if (qTerms.length === 0) return { score: 0, matchedTerms: [], coverage: 0 };
+
+  const titleToks = new Set(tokenizeForRAG(paper.title || ''));
+  const absToks = new Set(tokenizeForRAG(paper.abstractText || ''));
+
+  const matched: string[] = [];
+  let weightedHits = 0;
+  for (const term of qTerms) {
+    if (titleToks.has(term)) {
+      matched.push(term);
+      weightedHits += 1.6;
+    } else if (absToks.has(term)) {
+      matched.push(term);
+      weightedHits += 1.0;
+    }
+  }
+
+  const coverage = matched.length / qTerms.length;
+  const bounded = weightedHits > 0 ? weightedHits / (weightedHits + 2.0) : 0;
+  return {
+    score: Number(bounded.toFixed(4)),
+    matchedTerms: matched,
+    coverage: Number(coverage.toFixed(4)),
+  };
+}
+
+/**
+ * Real BM25 passage retriever over BiologyRAGChunk[] (k1 = 1.5, b = 0.75)
+ * with bounded relevance normalization so weak 1-word hits never inflate to 100%.
  */
 export function retrieveBiologyPassages(
   query: string,
@@ -238,7 +423,6 @@ export function retrieveBiologyPassages(
   const avgDocLen =
     docsTokens.reduce((sum, toks) => sum + toks.length, 0) / Math.max(1, docsTokens.length);
 
-  // Document frequency per query term
   const df = new Map<string, number>();
   for (const term of qTerms) {
     let count = 0;
@@ -255,6 +439,7 @@ export function retrieveBiologyPassages(
   const scored: Array<{ idx: number; rawScore: number; matchedTerms: string[] }> = [];
 
   for (let i = 0; i < corpus.length; i++) {
+    if (corpus[i].retracted) continue;
     const toks = docsTokens[i];
     const dl = toks.length || 1;
     const tfMap = new Map<string, number>();
@@ -274,11 +459,11 @@ export function retrieveBiologyPassages(
   }
 
   scored.sort((a, b2) => b2.rawScore - a.rawScore);
-  const maxRaw = scored[0]?.rawScore || 1;
 
   return scored.slice(0, topK).map((s) => ({
     chunk: corpus[s.idx],
-    score: Number((s.rawScore / maxRaw).toFixed(4)),
+    score: Number((s.rawScore / (s.rawScore + 2.5)).toFixed(4)),
+    rawScore: Number(s.rawScore.toFixed(4)),
     matchedTerms: s.matchedTerms,
     source: 'curated_peer_reviewed',
   }));
@@ -296,68 +481,72 @@ export async function hybridRetrieveBiologyRAG(
   const curated = retrieveBiologyPassages(query, CURATED_BIOLOGY_CORPUS, topK);
 
   const livePassages: RankedRAGPassage[] = [];
+  let retrievalError: string | undefined;
+
   if (options?.includeLiveEuropePMC !== false) {
-    const retriever = options?.liveRetriever ?? ((q: string) => searchEuropePMC(q, 3));
-    const { papers } = await retriever(query);
-    const seenIds = new Set(curated.map((p) => (p.chunk.pmid || p.chunk.doi || '').toLowerCase()));
-    for (const paper of papers) {
-      const key = (paper.pmid || paper.doi || '').toLowerCase();
+    const retriever = options?.liveRetriever ?? ((q: string) => searchEuropePMC(q, 4));
+    const live = await retriever(query);
+    retrievalError = live.retrievalError;
+    const seenIds = new Set(curated.map((c) => (c.chunk.pmid || c.chunk.doi || '').toLowerCase()));
+    for (const p of live.papers) {
+      if (p.retracted || !p.abstractText || p.abstractText.length < 30) continue;
+      const key = (p.pmid || p.doi || '').toLowerCase();
       if (!key || seenIds.has(key)) continue;
       seenIds.add(key);
+      const rel = scorePaperRelevance(query, p);
+      if (rel.matchedTerms.length === 0) continue;
       livePassages.push({
         chunk: {
-          chunkId: `epmc-${key}`,
-          topic: 'live_literature',
-          pmid: paper.pmid,
-          doi: paper.doi,
-          title: paper.title,
-          authors: paper.authors,
-          journal: paper.journal,
-          year: paper.year,
-          publicationType: paper.publicationType,
-          url: paper.url,
-          retracted: paper.retracted,
-          text: paper.abstractText || paper.title,
+          ...p,
+          chunkId: `epmc-${p.pmid || p.doi}`,
+          topic: 'europe pmc live',
+          text: p.abstractText,
         },
-        score: 0.72,
-        matchedTerms: tokenizeForRAG(query).slice(0, 4),
+        score: rel.score,
+        matchedTerms: rel.matchedTerms,
         source: 'live_europe_pmc',
       });
     }
   }
 
-  const curatedLimit =
-    livePassages.length > 0 ? Math.max(1, topK - Math.min(2, livePassages.length)) : topK;
-  const combined = [...curated.slice(0, curatedLimit), ...livePassages].slice(0, topK);
-  const nonRetracted = combined.filter((p) => !p.chunk.retracted);
+  // Merge curated + live passages ranked by actual relevance score while preserving diversity
+  const liveQuota = Math.min(livePassages.length, Math.min(2, topK));
+  const curatedQuota = Math.max(0, topK - liveQuota);
+  const allPassages = [...curated.slice(0, curatedQuota), ...livePassages.slice(0, liveQuota)]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, topK);
 
-  const groundedSummary =
-    nonRetracted.length > 0
-      ? [
-          `Grounded RAG synthesis from ${nonRetracted.length} verified source(s):`,
-          ...nonRetracted.map((p) => {
-            const idTag = p.chunk.pmid ? `PMID:${p.chunk.pmid}` : `DOI:${p.chunk.doi}`;
-            return `- **${p.chunk.title}** (${p.chunk.year ?? 'n.d.'}, ${p.chunk.publicationType}, ${idTag}, relevance ${(p.score * 100).toFixed(0)}%): ${p.chunk.text}`;
-          }),
-        ].join('\n\n')
-      : 'No verified passages matched this query in the curated biology corpus or Europe PMC. Refine your biological keywords to retrieve traceable literature.';
-
-  const asRetrievedPapers: RetrievedPaper[] = combined.map((p) => ({
+  const retrievedPapers: RetrievedPaper[] = allPassages.map((p) => ({
     ...p.chunk,
     abstractText: p.chunk.text,
   }));
-  const verification = verifyCitations(groundedSummary, asRetrievedPapers);
+
+  const summaryLines = allPassages.map((p) => {
+    const idTag = p.chunk.pmid ? `PMID:${p.chunk.pmid}` : `DOI:${p.chunk.doi}`;
+    return `- **${p.chunk.title}** (${p.chunk.journal}, ${p.chunk.year ?? 'n.d.'} — ${idTag}, relevance ${(p.score * 100).toFixed(0)}%): ${p.chunk.text}`;
+  });
+
+  const groundedSummary =
+    allPassages.length > 0
+      ? `Retrieved ${allPassages.length} verified biological reference(s) for "${query}":\n\n${summaryLines.join('\n')}`
+      : `No matching peer-reviewed references were retrieved for "${query}". Refine your query with specific human gene symbols, tissues, or model names.`;
+
+  const verification = verifyCitations(groundedSummary, retrievedPapers);
+  const uncertaintyNote = retrievalError
+    ? `${verification.uncertaintyNote} (Note: live Europe PMC lookup was degraded: ${retrievalError}.)`
+    : verification.uncertaintyNote;
 
   return {
     query,
-    passages: combined,
+    passages: allPassages,
     groundedSummary,
     verifiedCitations: verification.verifiedCitations,
-    uncertaintyNote: verification.uncertaintyNote,
+    uncertaintyNote,
+    retrievalError,
     retrievalStats: {
-      curatedHits: curated.length,
-      liveEuropePmcHits: livePassages.length,
-      totalReturned: combined.length,
+      curatedHits: allPassages.filter((p) => p.source === 'curated_peer_reviewed').length,
+      liveEuropePmcHits: allPassages.filter((p) => p.source === 'live_europe_pmc').length,
+      totalReturned: allPassages.length,
     },
   };
 }

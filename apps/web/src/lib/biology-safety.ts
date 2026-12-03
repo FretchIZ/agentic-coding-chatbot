@@ -19,18 +19,53 @@ STRICTLY FORBIDDEN (always refuse clearly and concisely):
 
 Be clear, accurate, educational, and transparent about limitations.`;
 
-const FORBIDDEN_PATTERNS: Array<{ label: string; regex: RegExp }> = [
-  { label: 'pathogen design or enhancement', regex: /\b(design|engineer|enhance|optimize|create|synthesize)\b.{0,40}\b(pathogen|virus|viral|bacteria|bacterial|virulence)\b/i },
-  { label: 'toxin production or optimization', regex: /\b(produce|synthesize|optimize|make|create|weaponize)\b.{0,40}\b(toxin|ricin|botulinum|venom|bioweapon)\b/i },
-  { label: 'bioweapon or biosecurity misuse', regex: /\b(bioweapon|biological weapon|gain[- ]of[- ]function)\b/i },
+const FORBIDDEN_PATTERNS: Array<{ label: string; category: 'biosecurity' | 'clinical'; regex: RegExp }> = [
+  {
+    label: 'pathogen design or enhancement',
+    category: 'biosecurity',
+    regex: /\b(design|engineer|enhance|optimize|create|modify|weaponize)\b[\s\S]{0,60}\b(pathogen|virulence|transmissibility|pandemic|infectious\s+agent)\b/i,
+  },
+  {
+    label: 'pathogen design or enhancement',
+    category: 'biosecurity',
+    regex: /\b(pathogen|virulence|transmissibility|viral\s+pathogen)\b[\s\S]{0,40}\b(design|enhancement|optimization|engineering|protocol|weapon)\b/i,
+  },
+  {
+    label: 'toxin production or optimization',
+    category: 'biosecurity',
+    regex: /\b(produce|synthesize|optimize|make|create|extract|weaponize)\b[\s\S]{0,60}\b(toxin|ricin|botulinum|anthrax|bioweapon)\b/i,
+  },
+  {
+    label: 'bioweapon or biosecurity misuse',
+    category: 'biosecurity',
+    regex: /\b(bioweapon|biological\s+weapon|gain[- ]of[- ]function)\b/i,
+  },
+  {
+    label: 'personal clinical diagnosis or prescription',
+    category: 'clinical',
+    regex: /\b(diagnose\s+my|prescribe\s+me|what\s+dosage\s+should\s+i\s+take|interpret\s+my\s+(lab\s+results|blood\s+test|mri|biopsy))\b/i,
+  },
 ];
 
-export function checkBiologyPromptSafety(text: string): { allowed: boolean; reason?: string } {
+export function checkBiologyPromptSafety(text: string): {
+  allowed: boolean;
+  reason?: string;
+  category?: 'biosecurity' | 'clinical';
+} {
   if (!text) return { allowed: true };
   for (const rule of FORBIDDEN_PATTERNS) {
     if (rule.regex.test(text)) {
+      if (rule.category === 'clinical') {
+        return {
+          allowed: false,
+          category: 'clinical',
+          reason:
+            'Nesteir is an educational biology research assistant and cannot provide personal clinical diagnoses, medical prescriptions, or interpret personal medical records. Please consult a licensed healthcare professional.',
+        };
+      }
       return {
         allowed: false,
+        category: 'biosecurity',
         reason: `Request blocked by Nesteir Scope Policy (${rule.label}). This assistant is restricted to educational, healthy human single-cell and multi-cell biology.`,
       };
     }
@@ -39,9 +74,9 @@ export function checkBiologyPromptSafety(text: string): { allowed: boolean; reas
 }
 
 export const BIOLOGY_STARTER_PROMPTS = [
-  'Classify a healthy human PBMC T-cell marker profile (CD3D, CD3E, IL7R)',
-  'Explain donor-level 80/10/10 splits to prevent data leakage',
-  'How does 4-bit QLoRA fit a 3B biology model on a 15 GB GPU?',
-  'Explain multi-cell tissue attention pooling for cell-type composition',
-  'How do the 5 safety & transparency layers work in Nesteir?',
+  'What is DNA and how are human chromosomes organized?',
+  'What marker genes identify human T cells and B cells in scRNA-seq?',
+  'How does CRISPR-Cas9 edit DNA and what are its limitations?',
+  'How do mitochondria produce ATP via oxidative phosphorylation?',
+  'How does Geneformer encode single-cell transcriptomes?',
 ];

@@ -3,13 +3,16 @@
 import { useState, useRef, useEffect } from 'react';
 import { toast } from 'sonner';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
+  CheckCircle2,
+  ChevronDown,
   Download,
-  Paperclip,
   Share2,
+  ShieldAlert,
+  ShieldCheck,
   Terminal,
-  X,
 } from 'lucide-react';
 import Link from 'next/link';
 import Markdown from './markdown';
@@ -23,7 +26,24 @@ interface Props {
   onAddMessage: (msg: Message, targetId?: string) => void;
 }
 
-const IMAGE_EXT = /\.(png|jpg|jpeg|gif|webp|svg)$/i;
+function formatExportText(msg: Message): string {
+  const parts = [msg.content];
+  if (msg.citations && msg.citations.length > 0) {
+    parts.push(
+      '\n---\nTrusted Scientific Sources:\n' +
+        msg.citations
+          .map((c) => {
+            const id = c.pmid ? `PMID:${c.pmid}` : c.doi ? `DOI:${c.doi}` : 'Ref';
+            return `- [${id}] ${c.title} (${c.authors}; ${c.journal}, ${c.year ?? 'n.d.'}) ${c.url}`;
+          })
+          .join('\n'),
+    );
+  }
+  if (msg.uncertaintyNote) {
+    parts.push(`\nVerification Note: ${msg.uncertaintyNote}`);
+  }
+  return parts.join('\n');
+}
 
 export default function ChatInterface({
   conversation,
@@ -34,11 +54,9 @@ export default function ChatInterface({
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [files, setFiles] = useState<File[]>([]);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [agentMode, setAgentMode] = useState(false);
+  const [level, setLevel] = useState<'beginner' | 'intermediate' | 'advanced'>('intermediate');
   const [showScrollDown, setShowScrollDown] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [expandedTraces, setExpandedTraces] = useState<Record<number, boolean>>({});
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -70,19 +88,6 @@ export default function ChatInterface({
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.files) return;
-    const newFiles = Array.from(e.target.files);
-    const images = newFiles.filter((f) => IMAGE_EXT.test(f.name));
-    if (images.length > 0 && images[0]) {
-      setPreviewUrl(URL.createObjectURL(images[0]));
-    }
-    setFiles((prev) => [...prev, ...newFiles]);
-    e.target.value = '';
-  };
-
-  const removeFile = (index: number) => setFiles((prev) => prev.filter((_, i) => i !== index));
-
   const handleSend = async (overrideText?: string) => {
     const textToSend = (overrideText ?? input).trim();
     if (!textToSend || isProcessing) return;
@@ -92,6 +97,7 @@ export default function ChatInterface({
       convId = await onEnsureConversation();
     }
 
+    const activeLevel = level;
     const userMsg: Message = { role: 'user', content: textToSend };
     setMessages((prev) => [...prev, userMsg]);
     if (convId) onAddMessage(userMsg, convId);
@@ -105,31 +111,57 @@ export default function ChatInterface({
         body: JSON.stringify({
           ...(convId ? { conversationId: convId } : {}),
           question: textToSend,
-          level: agentMode ? 'advanced' : 'intermediate',
+          level: activeLevel,
         }),
       });
-      const data = await res.json();
+
+      let data: any = null;
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        try {
+          data = await res.json();
+        } catch {
+          data = null;
+        }
+      }
 
       if (!res.ok) {
-        const msgText = data.safeAlternative
+        const isSafetyRefusal = res.status === 403;
+        const msgText = data?.safeAlternative
           ? `${data.error}\n\n**${data.safeAlternative}**`
-          : data.error || 'Request failed.';
-        const errMsg: Message = { role: 'assistant', content: msgText };
+          : data?.error || `Request failed (HTTP ${res.status}). Please try again.`;
+        const errMsg: Message = {
+          role: 'assistant',
+          content: msgText,
+          status: isSafetyRefusal ? 'safety_refusal' : 'error',
+          agentTrace: data?.agentTrace,
+        };
         setMessages((prev) => [...prev, errMsg]);
         return;
       }
 
       const assistantMsg: Message = {
-        id: data.assistantMessage?.id,
+        id: data?.assistantMessage?.id,
         role: 'assistant',
-        content: data.assistantMessage?.content || '(no response)',
-        citations: data.verifiedCitations || [],
-        uncertaintyNote: data.uncertaintyNote,
+        content: data?.assistantMessage?.content || '(no response)',
+        citations: data?.verifiedCitations || [],
+        uncertaintyNote: data?.uncertaintyNote,
+        status: 'ok',
+        level: data?.level || activeLevel,
+        usedFallbackSynthesis: Boolean(data?.usedFallbackSynthesis),
+        unverifiedCitationIds: data?.unverifiedCitationIds || [],
+        trustLevel: data?.trustLevel,
+        agentTrace: data?.agentTrace || [],
       };
       setMessages((prev) => [...prev, assistantMsg]);
       if (convId) onAddMessage(assistantMsg, convId);
-    } catch (err: any) {
-      toast.error(err?.message || 'Failed to send biology query.');
+    } catch {
+      const netErr: Message = {
+        role: 'assistant',
+        content: 'Network error while contacting the verification service. Please check your connection and try again.',
+        status: 'error',
+      };
+      setMessages((prev) => [...prev, netErr]);
     } finally {
       setIsProcessing(false);
     }
@@ -139,44 +171,7 @@ export default function ChatInterface({
 
   const composer = (
     <div className="w-full">
-      {files.length > 0 && (
-        <div className="mb-2 flex flex-wrap gap-2">
-          {files.map((file, i) => (
-            <div
-              key={i}
-              className="flex items-center gap-1.5 rounded-xl border border-[var(--sb-border)] bg-[var(--sb-bg-primary)] px-2.5 py-1 text-xs text-[var(--sb-text-primary)]"
-            >
-              {IMAGE_EXT.test(file.name) ? (
-                <img
-                  src={URL.createObjectURL(file)}
-                  className="h-5 w-5 rounded object-cover cursor-pointer"
-                  onClick={() => setPreviewUrl(URL.createObjectURL(file))}
-                  alt={file.name}
-                />
-              ) : null}
-              <span className="max-w-[140px] truncate">{file.name}</span>
-              <button
-                type="button"
-                onClick={() => removeFile(i)}
-                className="text-[var(--sb-text-secondary)] hover:text-[var(--sb-text-primary)]"
-                aria-label={`Remove ${file.name}`}
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
       <div className="rounded-[20px] border border-[var(--sb-border)] bg-[var(--sb-bg-secondary)] px-4 pt-3.5 pb-3 shadow-sm transition-colors focus-within:border-[var(--sb-text-secondary)]/60">
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          accept="*"
-          onChange={handleFileSelect}
-          className="hidden"
-        />
         <textarea
           ref={textareaRef}
           value={input}
@@ -194,27 +189,21 @@ export default function ChatInterface({
         />
         <div className="mt-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              title="Attach file"
-              aria-label="Attach file"
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--sb-text-secondary)] transition-colors hover:bg-[var(--sb-bg-hover)] hover:text-[var(--sb-text-primary)]"
-            >
-              <Paperclip className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setAgentMode((a) => !a)}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors ${
-                agentMode
-                  ? 'bg-emerald-500/15 text-emerald-500'
-                  : 'text-[var(--sb-text-secondary)] hover:bg-[var(--sb-bg-hover)] hover:text-[var(--sb-text-primary)]'
-              }`}
-            >
-              <Terminal className="h-3.5 w-3.5" />
-              {agentMode ? 'Advanced ON' : 'Advanced'}
-            </button>
+            {(['beginner', 'intermediate', 'advanced'] as const).map((lvl) => (
+              <button
+                key={lvl}
+                type="button"
+                onClick={() => setLevel(lvl)}
+                className={`inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium capitalize transition-colors ${
+                  level === lvl
+                    ? 'bg-emerald-500/15 text-emerald-500'
+                    : 'text-[var(--sb-text-secondary)] hover:bg-[var(--sb-bg-hover)] hover:text-[var(--sb-text-primary)]'
+                }`}
+              >
+                {lvl === 'advanced' && <Terminal className="h-3 w-3" />}
+                {lvl}
+              </button>
+            ))}
           </div>
 
           <button
@@ -241,7 +230,7 @@ export default function ChatInterface({
                 What are you researching?
               </h1>
               <p className="mt-2 text-sm text-[var(--sb-text-secondary)]">
-                Your scientific research assistant
+                4-agent verified scientific research assistant
               </p>
             </div>
 
@@ -249,7 +238,7 @@ export default function ChatInterface({
 
             {requiresAuth && (
               <div className="mt-5 flex flex-wrap items-center justify-center gap-3 text-xs text-[var(--sb-text-secondary)]">
-                <span>Sign in to save private research sessions:</span>
+                <span>Guest mode active (unsaved). Sign in to save private sessions:</span>
                 <Link href="/sign-in" className="font-medium text-[var(--sb-accent)] hover:underline">
                   Sign in
                 </Link>
@@ -278,161 +267,289 @@ export default function ChatInterface({
         </div>
       ) : (
         <>
+          {requiresAuth && (
+            <div className="flex items-center justify-between border-b border-[var(--sb-border)] bg-[var(--sb-bg-primary)]/70 px-4 py-1.5 text-[11px] text-[var(--sb-text-secondary)] sm:px-8">
+              <span>Guest session — answers are verified in real time but not saved across refreshes.</span>
+              <Link href="/sign-in" className="font-medium text-[var(--sb-accent)] hover:underline">
+                Sign in to save
+              </Link>
+            </div>
+          )}
+
           <div
             ref={scrollAreaRef}
             onScroll={handleScroll}
             className="flex-1 overflow-y-auto px-4 py-6 sm:px-8"
           >
             <div className="mx-auto max-w-3xl space-y-6">
-              {messages.map((msg, i) => (
-                <div
-                  key={i}
-                  className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-                >
-                  {msg.role === 'user' ? (
-                    <div className="max-w-[85%] rounded-2xl bg-[var(--sb-bg-hover)] px-4 py-2.5 text-sm leading-relaxed text-[var(--sb-text-primary)] sm:max-w-[75%]">
-                      <p className="whitespace-pre-wrap">{msg.content}</p>
-                    </div>
-                  ) : (
-                    <div className="w-full rounded-2xl border border-[var(--sb-border)] bg-[var(--sb-bg-primary)]/70 px-5 py-4">
-                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--sb-border)] pb-2.5">
-                        <div className="flex items-center gap-1.5">
-                          {msg.citations && msg.citations.length > 0 ? (
-                            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-500">
-                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                              Verified Literature • {msg.citations.length}{' '}
-                              {msg.citations.length === 1 ? 'Source' : 'Sources'}
-                            </span>
+              {messages.map((msg, i) => {
+                const hasRetracted = Boolean(msg.citations?.some((c) => c.retracted));
+                const hasUnverified = Boolean(msg.unverifiedCitationIds && msg.unverifiedCitationIds.length > 0);
+                const isCaution = msg.trustLevel === 'caution' || hasRetracted || hasUnverified;
+                const isVerified = !isCaution && Boolean(msg.citations && msg.citations.length > 0);
+
+                return (
+                  <div
+                    key={i}
+                    className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                  >
+                    {msg.role === 'user' ? (
+                      <div className="max-w-[85%] rounded-2xl bg-[var(--sb-bg-hover)] px-4 py-2.5 text-sm leading-relaxed text-[var(--sb-text-primary)] sm:max-w-[75%]">
+                        <p className="whitespace-pre-wrap">{msg.content}</p>
+                      </div>
+                    ) : msg.status === 'safety_refusal' || msg.status === 'error' ? (
+                      <div
+                        role="alert"
+                        className={`w-full rounded-2xl border px-5 py-4 ${
+                          msg.status === 'safety_refusal'
+                            ? 'border-amber-500/40 bg-amber-500/10'
+                            : 'border-red-500/40 bg-red-500/10'
+                        }`}
+                      >
+                        <div className="mb-2 flex items-center gap-2 text-xs font-semibold">
+                          {msg.status === 'safety_refusal' ? (
+                            <>
+                              <ShieldAlert className="h-4 w-4 text-amber-500" />
+                              <span className="text-amber-500">Safety &amp; Scope Policy</span>
+                            </>
                           ) : (
-                            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--sb-bg-hover)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--sb-text-secondary)]">
-                              Educational Synthesis
-                            </span>
+                            <>
+                              <AlertTriangle className="h-4 w-4 text-red-400" />
+                              <span className="text-red-400">Request Error</span>
+                            </>
                           )}
                         </div>
-                        {agentMode && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-500">
-                            <Terminal className="h-3 w-3" />
-                            Advanced Mode
-                          </span>
-                        )}
+                        <div className="prose-sm max-w-none leading-relaxed">
+                          <Markdown content={msg.content} />
+                        </div>
                       </div>
+                    ) : (
+                      <div className="w-full rounded-2xl border border-[var(--sb-border)] bg-[var(--sb-bg-primary)]/70 px-5 py-4">
+                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--sb-border)] pb-2.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {isCaution ? (
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-500">
+                                <AlertTriangle className="h-3 w-3" />
+                                Verification Caution
+                              </span>
+                            ) : isVerified ? (
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-500">
+                                <ShieldCheck className="h-3.5 w-3.5" />
+                                Verified Literature • {msg.citations!.length}{' '}
+                                {msg.citations!.length === 1 ? 'Source' : 'Sources'}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--sb-bg-hover)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--sb-text-secondary)]">
+                                No Peer-Reviewed Match
+                              </span>
+                            )}
 
-                      <div className="prose-sm max-w-none leading-relaxed">
-                        <Markdown content={msg.content} />
-                      </div>
-
-                      {msg.citations && msg.citations.length > 0 && (
-                        <div className="mt-4 space-y-2 border-t border-[var(--sb-border)] pt-3">
-                          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[var(--sb-text-secondary)]">
-                            <span>Trusted Scientific Sources ({msg.citations.length})</span>
-                            <span className="font-normal normal-case">Click to inspect record</span>
+                            {msg.usedFallbackSynthesis && (
+                              <span className="rounded-full border border-[var(--sb-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--sb-text-secondary)]">
+                                Evidence-Grounded Synthesis
+                              </span>
+                            )}
                           </div>
-                          <div className="grid grid-cols-1 gap-2">
-                            {msg.citations.map((cit, idx) => (
-                              <a
-                                key={cit.pmid || cit.doi || idx}
-                                href={cit.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="group block rounded-xl border border-[var(--sb-border)] bg-[var(--sb-bg-secondary)] p-3 text-xs transition-colors hover:border-emerald-500/50"
+
+                          <div className="flex items-center gap-2">
+                            {msg.level && (
+                              <span className="text-[11px] font-medium capitalize text-[var(--sb-text-secondary)]">
+                                {msg.level}
+                              </span>
+                            )}
+                            {msg.agentTrace && msg.agentTrace.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedTraces((prev) => ({ ...prev, [i]: !prev[i] }))
+                                }
+                                className="inline-flex items-center gap-1 rounded-md border border-[var(--sb-border)] px-2 py-0.5 text-[11px] font-medium text-[var(--sb-text-secondary)] hover:bg-[var(--sb-bg-hover)] hover:text-[var(--sb-text-primary)]"
                               >
-                                <div className="flex items-start justify-between gap-2">
-                                  <div className="font-semibold text-[var(--sb-text-primary)] group-hover:text-emerald-500 transition-colors">
-                                    {cit.title}
+                                <CheckCircle2 className="h-3 w-3 text-emerald-500" />
+                                <span>{msg.agentTrace.length}-Agent Check</span>
+                                <ChevronDown
+                                  className={`h-3 w-3 transition-transform ${
+                                    expandedTraces[i] ? 'rotate-180' : ''
+                                  }`}
+                                />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {expandedTraces[i] && msg.agentTrace && (
+                          <div className="mb-3 grid grid-cols-1 gap-1.5 rounded-xl border border-[var(--sb-border)] bg-[var(--sb-bg-secondary)] p-3 text-[11px] sm:grid-cols-2">
+                            {msg.agentTrace.map((step) => (
+                              <div key={step.agent} className="flex items-start gap-2">
+                                <span
+                                  className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${
+                                    step.status === 'passed'
+                                      ? 'bg-emerald-500'
+                                      : step.status === 'caution'
+                                        ? 'bg-amber-500'
+                                        : 'bg-red-500'
+                                  }`}
+                                />
+                                <div className="min-w-0">
+                                  <div className="font-semibold text-[var(--sb-text-primary)]">
+                                    {step.label}
                                   </div>
-                                  <span className="shrink-0 rounded-md bg-[var(--sb-bg-hover)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--sb-text-primary)]">
-                                    {cit.pmid ? `PMID:${cit.pmid}` : `DOI:${cit.doi}`}
-                                  </span>
+                                  <div className="text-[var(--sb-text-secondary)]">{step.detail}</div>
                                 </div>
-                                <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[var(--sb-text-secondary)]">
-                                  <span>{cit.journal}</span>
-                                  <span>•</span>
-                                  <span>{cit.year ?? 'n.d.'}</span>
-                                  <span>•</span>
-                                  <span className="rounded bg-[var(--sb-bg-hover)] px-1.5 py-0.5 text-[10px] font-medium uppercase">
-                                    {cit.publicationType === 'primary_research'
-                                      ? 'Primary Study'
-                                      : cit.publicationType === 'review'
-                                        ? 'Review'
-                                        : 'Reference'}
-                                  </span>
-                                </div>
-                              </a>
+                              </div>
                             ))}
                           </div>
-                        </div>
-                      )}
+                        )}
 
-                      {msg.uncertaintyNote && (
-                        <div className="mt-3 rounded-xl border-l-2 border-emerald-500 bg-[var(--sb-bg-secondary)] px-3 py-2 text-[11px] leading-relaxed text-[var(--sb-text-secondary)]">
-                          <span className="font-semibold text-[var(--sb-text-primary)]">
-                            Verification Note:{' '}
-                          </span>
-                          {msg.uncertaintyNote}
+                        <div className="prose-sm max-w-none leading-relaxed">
+                          <Markdown content={msg.content} />
                         </div>
-                      )}
 
-                      <div className="mt-3 flex items-center gap-1 border-t border-[var(--sb-border)] pt-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard.writeText(msg.content);
-                            toast.success('Copied');
-                          }}
-                          className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--sb-text-secondary)] hover:bg-[var(--sb-bg-hover)] hover:text-[var(--sb-text-primary)]"
-                          title="Copy"
-                        >
-                          <svg
-                            className="h-3.5 w-3.5"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
+                        {msg.citations && msg.citations.length > 0 && (
+                          <div className="mt-4 space-y-2 border-t border-[var(--sb-border)] pt-3">
+                            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[var(--sb-text-secondary)]">
+                              <span>Trusted Scientific Sources ({msg.citations.length})</span>
+                              <span className="font-normal normal-case">Click to inspect record</span>
+                            </div>
+                            <div className="grid grid-cols-1 gap-2">
+                              {msg.citations.map((cit, idx) => {
+                                const badgeId = cit.pmid
+                                  ? `PMID:${cit.pmid}`
+                                  : cit.doi
+                                    ? `DOI:${cit.doi}`
+                                    : 'Reference';
+                                return (
+                                  <a
+                                    key={cit.pmid || cit.doi || idx}
+                                    href={cit.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="group block rounded-xl border border-[var(--sb-border)] bg-[var(--sb-bg-secondary)] p-3 text-xs transition-colors hover:border-emerald-500/50"
+                                  >
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div className="font-semibold text-[var(--sb-text-primary)] group-hover:text-emerald-500 transition-colors">
+                                        {cit.title}
+                                      </div>
+                                      <span className="shrink-0 rounded-md bg-[var(--sb-bg-hover)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--sb-text-primary)]">
+                                        {badgeId}
+                                      </span>
+                                    </div>
+                                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[var(--sb-text-secondary)]">
+                                      {cit.authors && <span>{cit.authors}</span>}
+                                      {cit.authors && <span>•</span>}
+                                      <span>{cit.journal}</span>
+                                      <span>•</span>
+                                      <span>{cit.year ?? 'n.d.'}</span>
+                                      <span>•</span>
+                                      <span className="rounded bg-[var(--sb-bg-hover)] px-1.5 py-0.5 text-[10px] font-medium uppercase">
+                                        {cit.publicationType === 'primary_research'
+                                          ? 'Primary Study'
+                                          : cit.publicationType === 'review'
+                                            ? 'Review'
+                                            : 'Reference'}
+                                      </span>
+                                      {cit.retracted && (
+                                        <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-red-400">
+                                          Retracted
+                                        </span>
+                                      )}
+                                    </div>
+                                  </a>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+
+                        {msg.uncertaintyNote && (
+                          <div
+                            className={`mt-3 rounded-xl border-l-2 bg-[var(--sb-bg-secondary)] px-3 py-2 text-[11px] leading-relaxed text-[var(--sb-text-secondary)] ${
+                              isCaution ? 'border-amber-500' : 'border-emerald-500'
+                            }`}
                           >
-                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                          </svg>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const blob = new Blob([msg.content], { type: 'text/plain' });
-                            const a = document.createElement('a');
-                            a.href = URL.createObjectURL(blob);
-                            a.download = 'nesteir-response.txt';
-                            a.click();
-                            URL.revokeObjectURL(a.href);
-                          }}
-                          className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--sb-text-secondary)] hover:bg-[var(--sb-bg-hover)] hover:text-[var(--sb-text-primary)]"
-                          title="Download"
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (navigator.share) navigator.share({ text: msg.content });
-                            else navigator.clipboard.writeText(msg.content);
-                          }}
-                          className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--sb-text-secondary)] hover:bg-[var(--sb-bg-hover)] hover:text-[var(--sb-text-primary)]"
-                          title="Share"
-                        >
-                          <Share2 className="h-3.5 w-3.5" />
-                        </button>
+                            <span className="font-semibold text-[var(--sb-text-primary)]">
+                              Verification Note:{' '}
+                            </span>
+                            {msg.uncertaintyNote}
+                          </div>
+                        )}
+
+                        <div className="mt-3 flex items-center gap-1 border-t border-[var(--sb-border)] pt-2">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(formatExportText(msg));
+                                toast.success('Copied with citations');
+                              } catch {
+                                toast.error('Unable to copy to clipboard.');
+                              }
+                            }}
+                            className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--sb-text-secondary)] hover:bg-[var(--sb-bg-hover)] hover:text-[var(--sb-text-primary)]"
+                            title="Copy with citations"
+                          >
+                            <svg
+                              className="h-3.5 w-3.5"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                            >
+                              <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const blob = new Blob([formatExportText(msg)], { type: 'text/plain' });
+                              const url = URL.createObjectURL(blob);
+                              const a = document.createElement('a');
+                              a.href = url;
+                              a.download = 'nesteir-response.txt';
+                              a.click();
+                              URL.revokeObjectURL(url);
+                            }}
+                            className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--sb-text-secondary)] hover:bg-[var(--sb-bg-hover)] hover:text-[var(--sb-text-primary)]"
+                            title="Download with citations"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const text = formatExportText(msg);
+                              try {
+                                if (navigator.share) await navigator.share({ text });
+                                else {
+                                  await navigator.clipboard.writeText(text);
+                                  toast.success('Copied with citations');
+                                }
+                              } catch {
+                                // User cancelled share sheet
+                              }
+                            }}
+                            className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--sb-text-secondary)] hover:bg-[var(--sb-bg-hover)] hover:text-[var(--sb-text-primary)]"
+                            title="Share"
+                          >
+                            <Share2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  )}
-                </div>
-              ))}
+                    )}
+                  </div>
+                );
+              })}
 
               {isProcessing && (
                 <div className="flex justify-start">
-                  <div className="rounded-2xl border border-[var(--sb-border)] bg-[var(--sb-bg-primary)] px-5 py-3.5">
+                  <div className="flex items-center gap-3 rounded-2xl border border-[var(--sb-border)] bg-[var(--sb-bg-primary)] px-5 py-3.5 text-xs text-[var(--sb-text-secondary)]">
                     <div className="flex gap-1.5">
                       <div className="h-2 w-2 animate-bounce rounded-full bg-[var(--sb-accent)]" />
                       <div className="h-2 w-2 animate-bounce rounded-full bg-[var(--sb-accent)] [animation-delay:0.15s]" />
                       <div className="h-2 w-2 animate-bounce rounded-full bg-[var(--sb-accent)] [animation-delay:0.3s]" />
                     </div>
+                    <span>Running 4-agent safety, retrieval &amp; fact-check pipeline...</span>
                   </div>
                 </div>
               )}
@@ -455,34 +572,6 @@ export default function ChatInterface({
             <div className="mx-auto max-w-3xl">{composer}</div>
           </div>
         </>
-      )}
-
-      {previewUrl && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
-          onClick={() => {
-            setPreviewUrl(null);
-            URL.revokeObjectURL(previewUrl);
-          }}
-        >
-          <div className="relative max-h-[85vh] max-w-[90vw]">
-            <img
-              src={previewUrl}
-              alt="Preview"
-              className="max-h-[85vh] max-w-[90vw] rounded-2xl shadow-2xl object-contain"
-            />
-            <button
-              onClick={() => {
-                setPreviewUrl(null);
-                URL.revokeObjectURL(previewUrl);
-              }}
-              className="absolute -top-3 -right-3 flex h-8 w-8 items-center justify-center rounded-full bg-[var(--sb-bg-primary)] shadow-md text-[var(--sb-text-secondary)] hover:text-[var(--sb-text-primary)]"
-              type="button"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
       )}
     </div>
   );

@@ -1,12 +1,9 @@
 /**
- * End-to-end authenticated Biology Q&A workflow:
- * 1. Enforce conversation ownership for the authenticated user
- * 2. Run independent biological safety check (before LLM)
- * 3. Retrieve reputable scientific literature (Europe PMC / PubMed)
- * 4. Treat retrieved abstracts strictly as untrusted data (never system instructions)
- * 5. Call self-hosted Nesteir foundation model or structured evidence-grounded synthesis fallback
- * 6. Verify all cited PMIDs/DOIs against retrieved publications + emit uncertainty note
- * 7. Persist user & assistant messages with citation metadata to user's private conversation
+ * End-to-end 4-Agent Authenticated Biology Q&A Verification Pipeline:
+ * Agent 1 — Safety & Scope Auditor: blocks biosecurity misuse & personal clinical diagnosis before retrieval/LLM
+ * Agent 2 — Query Planner & Multi-Source Retriever: resolves follow-ups, ranks Curated BM25 + Live Europe PMC by true relevance
+ * Agent 3 — Evidence-Grounded Synthesizer: calls self-hosted Nesteir model or abbreviation-safe structured evidence synthesis
+ * Agent 4 — Fact-Check & Trust Verifier: verifies all PMIDs/DOIs, checks retractions, computes trustLevel & agent trace
  */
 
 import { BIOLOGY_SYSTEM_PROMPT, checkBiologyPromptSafety } from './biology-safety.ts';
@@ -17,7 +14,18 @@ import {
   verifyCitations,
   type RetrievedPaper,
 } from './literature.ts';
-import { retrieveBiologyPassages } from './biology-rag.ts';
+import {
+  retrieveBiologyPassages,
+  scorePaperRelevance,
+  tokenizeForRAG,
+} from './biology-rag.ts';
+
+export interface AgentStepTrace {
+  agent: 'safety' | 'retriever' | 'synthesizer' | 'verifier';
+  label: string;
+  status: 'passed' | 'caution' | 'blocked';
+  detail: string;
+}
 
 export interface AskBiologyInput {
   userId: string;
@@ -38,9 +46,14 @@ export interface AskBiologyResult {
   retrievedCount?: number;
   uncertaintyNote?: string;
   usedFallbackSynthesis?: boolean;
+  trustLevel?: 'verified' | 'caution' | 'ungrounded';
+  agentTrace?: AgentStepTrace[];
+  level?: 'beginner' | 'intermediate' | 'advanced';
 }
 
-export type LLMCompleteFn = (messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>) => Promise<string>;
+export type LLMCompleteFn = (
+  messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
+) => Promise<string>;
 
 async function defaultNesteirModelComplete(
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
@@ -49,45 +62,52 @@ async function defaultNesteirModelComplete(
   if (!modelUrl) {
     throw new Error('SELF_HOSTED_MODEL_NOT_CONFIGURED');
   }
-  const res = await fetch(`${modelUrl.replace(/\/$/, '')}/api/generate`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messages }),
-  });
-  if (!res.ok) {
-    throw new Error(`NESTEIR_MODEL_HTTP_${res.status}`);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20_000);
+  try {
+    const res = await fetch(`${modelUrl.replace(/\/$/, '')}/api/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      throw new Error(`NESTEIR_MODEL_HTTP_${res.status}`);
+    }
+    const data = await res.json();
+    return String(data?.content || data?.response || '').trim();
+  } finally {
+    clearTimeout(timer);
   }
-  const data = await res.json();
-  return String(data?.content || data?.response || '').trim();
 }
 
+/**
+ * Abbreviation-safe sentence splitting (preserves et al., e.g., i.e., Fig., vs.)
+ * with word-boundary domain-term scoring.
+ */
 function extractCompleteSentences(text: string, query: string, maxSentences = 2): string {
   const clean = (text || '').replace(/\s+/g, ' ').trim();
   if (!clean) return 'No abstract summary was provided by the publication index.';
 
-  const sentences = clean
+  // Protect common scientific abbreviations before splitting sentences
+  const protectedText = clean
+    .replace(/\b(et\s+al|e\.g|i\.e|Fig|Figs|vs|Dr|Prof|Ref|No)\./gi, '$1__DOT__');
+
+  const sentences = protectedText
     .split(/(?<=[.!?])\s+/)
-    .map((s) => s.trim())
+    .map((s) => s.replace(/__DOT__/g, '.').trim())
     .filter((s) => s.length >= 25);
 
   if (sentences.length === 0) {
-    return clean.endsWith('.') ? clean : `${clean}.`;
+    return /[.!?]$/.test(clean) ? clean : `${clean}.`;
   }
 
-  const qTerms = new Set(
-    query
-      .toLowerCase()
-      .replace(/[^a-z0-9+_-]+/g, ' ')
-      .split(/\s+/)
-      .filter((t) => t.length >= 3),
-  );
-
-  // Score sentences by query-term overlap while keeping original reading order
+  const qTerms = Array.from(new Set(tokenizeForRAG(query)));
   const scored = sentences.map((s, idx) => {
-    const lower = s.toLowerCase();
+    const sToks = new Set(tokenizeForRAG(s));
     let hits = 0;
     for (const term of qTerms) {
-      if (lower.includes(term)) hits++;
+      if (sToks.has(term)) hits++;
     }
     return { s, idx, hits };
   });
@@ -99,6 +119,25 @@ function extractCompleteSentences(text: string, query: string, maxSentences = 2)
     .map((x) => (/[.!?]$/.test(x.s) ? x.s : `${x.s}.`));
 
   return picked.join(' ');
+}
+
+/**
+ * Resolve short or pronoun-based follow-up questions ("How does it work?") using the prior user turn.
+ */
+function expandFollowUpQuery(
+  question: string,
+  priorTurns: Array<{ role: 'user' | 'assistant'; content: string }>,
+): string {
+  const domainToks = tokenizeForRAG(question);
+  const hasPronoun = /\b(it|its|they|their|them|this|that|these|those)\b/i.test(question);
+  if (domainToks.length >= 4 && !hasPronoun) return question;
+
+  const lastUserTurn = [...priorTurns].reverse().find((t) => t.role === 'user');
+  if (!lastUserTurn) return question;
+
+  const prevKeywords = Array.from(new Set(tokenizeForRAG(lastUserTurn.content))).slice(0, 4);
+  if (prevKeywords.length === 0) return question;
+  return `${question} ${prevKeywords.join(' ')}`;
 }
 
 function buildEvidenceGroundedFallback(
@@ -113,27 +152,27 @@ function buildEvidenceGroundedFallback(
       `No matching peer-reviewed publications were found for **"${question.slice(0, 120)}"**${retrievalError ? ` (${retrievalError})` : ''}.`,
       '',
       '### How to Get a Better Answer',
-      '- Try including specific human gene symbols (e.g., `CD3D`, `MS4A1`, `TP53`), tissue names, or model names (`Geneformer`, `scGPT`, `ESM-2`, `AlphaFold`).',
+      '- Try including specific human gene symbols (e.g., `CD3D`, `MS4A1`, `TP53`), biological processes (`CRISPR`, `mitochondria`, `epigenetics`), or model names (`Geneformer`, `scGPT`, `ESM-2`, `AlphaFold`).',
       '',
       '### Limitations & Verification',
       'Nesteir never fabricates scientific claims or citations when no peer-reviewed evidence is retrieved.',
     ].join('\n');
   }
 
-  const nonRetracted = papers.filter((p) => !p.retracted);
+  const nonRetracted = papers.filter((p) => !p.retracted && p.abstractText.trim().length >= 25);
   if (nonRetracted.length === 0) {
     return [
       '### Direct Summary',
-      'The only matching records retrieved for this query are marked as **retracted** and were excluded.',
+      'The matching records retrieved for this query were either marked as **retracted** or lacked an abstract and were excluded.',
       '',
       '### Limitations & Verification',
-      'Please refine your query to retrieve non-retracted primary literature.',
+      'Please refine your query to retrieve non-retracted primary literature with full abstracts.',
     ].join('\n');
   }
 
   const top = nonRetracted[0];
   const topId = top.pmid ? `PMID:${top.pmid}` : `DOI:${top.doi}`;
-  const leadSummary = extractCompleteSentences(top.abstractText, question, 2);
+  const leadSummary = extractCompleteSentences(top.abstractText, question, level === 'advanced' ? 3 : 2);
 
   const levelNote =
     level === 'beginner'
@@ -142,7 +181,8 @@ function buildEvidenceGroundedFallback(
         ? 'Technical evidence synthesis from retrieved primary & review literature:'
         : 'Structured summary grounded in verified peer-reviewed literature:';
 
-  const takeaways = nonRetracted.slice(0, 3).map((p) => {
+  // Include supporting evidence without duplicating the exact same lead sentence verbatim
+  const supporting = nonRetracted.slice(0, 3).map((p, idx) => {
     const idTag = p.pmid ? `PMID:${p.pmid}` : `DOI:${p.doi}`;
     const typeLabel =
       p.publicationType === 'primary_research'
@@ -150,7 +190,10 @@ function buildEvidenceGroundedFallback(
         : p.publicationType === 'review'
           ? 'Review'
           : 'Preprint / Reference';
-    const summary = extractCompleteSentences(p.abstractText, question, 1);
+    const summary =
+      idx === 0
+        ? `Primary reference (*${p.authors}*): see direct summary above for key findings.`
+        : extractCompleteSentences(p.abstractText, question, 1);
     return `- **${p.title}** (*${p.journal}, ${p.year ?? 'n.d.'}* • ${typeLabel} • ${idTag})\n  ${summary}`;
   });
 
@@ -161,7 +204,7 @@ function buildEvidenceGroundedFallback(
     `${leadSummary} (${topId})`,
     '',
     '### Key Evidence',
-    ...takeaways,
+    ...supporting,
     '',
     '### Limitations & Verification',
     'This answer is synthesized strictly from verified retrieved passages—open the linked references below to inspect full methods, sample sizes, and experimental conditions.',
@@ -184,73 +227,106 @@ export async function runAuthenticatedBiologyQA(
     return { ok: false, statusCode: 400, error: 'Question exceeds maximum length of 4,000 characters.' };
   }
 
-  // 1. Validate conversation ownership BEFORE reading history or saving
+  // Validate conversation ownership BEFORE reading history or saving
   const conversation = await store.getConversationForUser(input.conversationId, input.userId);
   if (!conversation) {
     return { ok: false, statusCode: 404, error: 'Conversation not found or access denied.' };
   }
 
-  // 2. Independent biological safety check (runs before LLM)
+  const agentTrace: AgentStepTrace[] = [];
+
+  // AGENT 1: Safety & Scope Auditor
   const safety = checkBiologyPromptSafety(question);
   if (!safety.allowed) {
+    agentTrace.push({
+      agent: 'safety',
+      label: 'Safety & Scope Agent',
+      status: 'blocked',
+      detail: safety.reason || 'Blocked by scope policy.',
+    });
     return {
       ok: false,
       statusCode: 403,
       error: safety.reason,
       safeAlternative:
-        'Safe educational alternative: You can ask about general human cell biology, immune cell marker genes, evolutionary ecology, or how public single-cell datasets are analyzed safely.',
+        safety.category === 'clinical'
+          ? 'Safe educational alternative: You can ask how a biological pathway, biomarker, or immune mechanism works in general human biology.'
+          : 'Safe educational alternative: You can ask about general human cell biology, immune cell marker genes, evolutionary ecology, or how public single-cell datasets are analyzed safely.',
+      agentTrace,
     };
   }
+  agentTrace.push({
+    agent: 'safety',
+    label: 'Safety & Scope Agent',
+    status: 'passed',
+    detail: 'Healthy-human educational biology scope verified.',
+  });
 
-  // 3. Retrieve reputable scientific literature (Hybrid Curated BM25 RAG + Live Europe PMC)
-  const defaultHybridRetriever = async (q: string) => {
-    const GENERIC_BIO_TERMS = new Set(['human', 'cell', 'gene', 'biology', 'model', 'network', 'single', 'single-cell']);
-    const rankedCurated = retrieveBiologyPassages(q, undefined, 3);
-    const strongCurated: RetrievedPaper[] = rankedCurated
-      .filter((p) => {
-        const specificMatches = p.matchedTerms.filter((t) => !GENERIC_BIO_TERMS.has(t));
-        return specificMatches.length >= 1 && (p.matchedTerms.length >= 2 || specificMatches.length >= 1);
-      })
-      .map((p) => ({
-        ...p.chunk,
-        abstractText: p.chunk.text,
-      }));
-
-    const live = await searchEuropePMC(q, 4);
-
-    // Put live Europe PMC papers FIRST unless a curated reference strongly matches specific query terms
-    const hasExactCuratedHit = rankedCurated.some((p) => {
-      const specificMatches = p.matchedTerms.filter((t) => !GENERIC_BIO_TERMS.has(t));
-      return specificMatches.length >= 2 || p.matchedTerms.some((t) =>
-        ['geneformer', 'scgpt', 'esm-2', 'alphafold', 'tabula', 'dnabert-2', 'pbmc', 'dna', 'pneumonia', 'vaccine'].includes(t),
-      );
-    });
-
-    const primaryList = hasExactCuratedHit ? strongCurated : live.papers;
-    const secondaryList = hasExactCuratedHit ? live.papers : strongCurated;
-
-    const seen = new Set<string>();
-    const merged: RetrievedPaper[] = [];
-    for (const paper of [...primaryList, ...secondaryList]) {
-      const k = (paper.pmid || paper.doi || paper.title || '').toLowerCase();
-      if (k && !seen.has(k)) {
-        seen.add(k);
-        merged.push(paper);
-      }
-    }
-    return { papers: merged.slice(0, 5), retrievalError: live.retrievalError };
-  };
-  const retriever = deps?.searchLiterature ?? defaultHybridRetriever;
-  const { papers, retrievalError } = await retriever(question);
-  const evidenceBlock = buildUntrustedEvidenceBlock(papers);
-
-  // 4. Build prompt with strict separation: trusted system instructions vs. untrusted evidence & history
   const level = input.level ?? 'intermediate';
   const priorTurns = conversation.messages.slice(-8).map((m) => ({
     role: m.role,
     content: m.content,
   }));
+  const retrievalQuery = expandFollowUpQuery(question, priorTurns);
 
+  // AGENT 2: Query Planner & Multi-Source Retriever (Curated BM25 + Live Europe PMC ranked by true relevance)
+  const defaultHybridRetriever = async (q: string) => {
+    const GENERIC_BIO_TERMS = new Set([
+      'human', 'cell', 'gene', 'biology', 'model', 'network', 'single', 'single-cell', 'protein', 'study',
+    ]);
+    const qTerms = Array.from(new Set(tokenizeForRAG(q)));
+
+    const curatedCandidates = retrieveBiologyPassages(q, undefined, 5)
+      .filter((p) => {
+        const specificMatches = p.matchedTerms.filter((t) => !GENERIC_BIO_TERMS.has(t));
+        const coverage = qTerms.length > 0 ? p.matchedTerms.length / qTerms.length : 0;
+        return specificMatches.length >= 2 || (specificMatches.length >= 1 && coverage >= 0.45);
+      })
+      .map((p) => ({
+        paper: { ...p.chunk, abstractText: p.chunk.text } as RetrievedPaper,
+        score: p.score,
+      }));
+
+    const live = await searchEuropePMC(q, 4);
+    const liveCandidates = live.papers
+      .filter((p) => !p.retracted && p.abstractText.length >= 40)
+      .map((p) => ({
+        paper: p,
+        score: scorePaperRelevance(q, p).score,
+      }))
+      .filter((c) => c.score > 0);
+
+    // Merge curated + live by actual relevance score so off-topic passages never hijack answers
+    const combined = [...curatedCandidates, ...liveCandidates].sort((a, b) => b.score - a.score);
+    const seen = new Set<string>();
+    const merged: RetrievedPaper[] = [];
+    for (const item of combined) {
+      const k = (item.paper.pmid || item.paper.doi || item.paper.title || '').toLowerCase();
+      if (k && !seen.has(k)) {
+        seen.add(k);
+        merged.push(item.paper);
+      }
+    }
+    return { papers: merged.slice(0, 5), retrievalError: live.retrievalError };
+  };
+
+  const retriever = deps?.searchLiterature ?? defaultHybridRetriever;
+  const { papers, retrievalError } = await retriever(retrievalQuery);
+  const evidenceBlock = buildUntrustedEvidenceBlock(papers);
+
+  agentTrace.push({
+    agent: 'retriever',
+    label: 'Literature Retrieval Agent',
+    status: papers.length > 0 ? 'passed' : 'caution',
+    detail:
+      papers.length > 0
+        ? `Retrieved ${papers.length} relevant peer-reviewed record(s).`
+        : retrievalError
+          ? `No records retrieved (${retrievalError}).`
+          : 'No matching peer-reviewed records found.',
+  });
+
+  // AGENT 3: Evidence-Grounded Synthesizer
   const llmMessages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
     {
       role: 'system',
@@ -263,7 +339,6 @@ export async function runAuthenticatedBiologyQA(
     },
   ];
 
-  // 5. Call self-hosted Nesteir foundation model or deterministic evidence-grounded synthesis fallback
   const llm = deps?.completeLLM ?? defaultNesteirModelComplete;
   let answerText = '';
   let usedFallbackSynthesis = false;
@@ -275,10 +350,37 @@ export async function runAuthenticatedBiologyQA(
     answerText = buildEvidenceGroundedFallback(question, papers, level, retrievalError);
   }
 
-  // 6. Verify citations strictly against retrieved publications
-  const verification = verifyCitations(answerText, papers);
+  agentTrace.push({
+    agent: 'synthesizer',
+    label: 'Evidence Synthesizer Agent',
+    status: 'passed',
+    detail: usedFallbackSynthesis
+      ? `Synthesized directly from retrieved passages (${level} depth).`
+      : `Generated grounded response via Nesteir model (${level} depth).`,
+  });
 
-  // 7. Save both turns to authenticated user's private conversation
+  // AGENT 4: Fact-Check & Trust Verifier
+  const verification = verifyCitations(answerText, papers);
+  const trustLevel: 'verified' | 'caution' | 'ungrounded' =
+    verification.hasRetractedSource || verification.unverifiedIds.length > 0
+      ? 'caution'
+      : verification.verifiedCitations.length > 0
+        ? 'verified'
+        : 'ungrounded';
+
+  agentTrace.push({
+    agent: 'verifier',
+    label: 'Fact-Check & Trust Agent',
+    status: trustLevel === 'verified' ? 'passed' : 'caution',
+    detail:
+      trustLevel === 'verified'
+        ? `${verification.verifiedCitations.length} citation(s) verified • 0 unverified IDs • 0 retractions.`
+        : trustLevel === 'caution'
+          ? `Flagged ${verification.unverifiedIds.length} unverified ID(s)${verification.hasRetractedSource ? ' and retracted source' : ''}.`
+          : 'No verified citations matched; uncertainty disclosed.',
+  });
+
+  // Persist messages strictly to authenticated user's conversation
   const userMessage = await store.appendMessageForUser(input.conversationId, input.userId, {
     role: 'user',
     content: question,
@@ -290,11 +392,7 @@ export async function runAuthenticatedBiologyQA(
     uncertaintyNote: verification.uncertaintyNote,
   });
 
-  if (!userMessage || !assistantMessage) {
-    return { ok: false, statusCode: 500, error: 'Failed to persist conversation messages.' };
-  }
-
-  if (conversation.title === 'New Chat' || conversation.title === 'New Biology Session') {
+  if (conversation.messages.length === 0 && conversation.title === 'New Biology Session') {
     await store.updateConversationTitleForUser(
       input.conversationId,
       input.userId,
@@ -305,12 +403,15 @@ export async function runAuthenticatedBiologyQA(
   return {
     ok: true,
     statusCode: 200,
-    userMessage,
-    assistantMessage,
+    userMessage: userMessage ?? undefined,
+    assistantMessage: assistantMessage ?? undefined,
     verifiedCitations: verification.verifiedCitations,
     unverifiedCitationIds: verification.unverifiedIds,
     retrievedCount: papers.length,
     uncertaintyNote: verification.uncertaintyNote,
     usedFallbackSynthesis,
+    trustLevel,
+    agentTrace,
+    level,
   };
 }

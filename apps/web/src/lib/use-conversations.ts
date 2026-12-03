@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useEffect } from 'react';
 import type { CitationMetadata } from '@/lib/bioscholar-store';
+import type { AgentStepTrace } from '@/lib/bioscholar-workflow';
 
 export interface Message {
   id?: string;
@@ -9,6 +10,12 @@ export interface Message {
   content: string;
   citations?: CitationMetadata[];
   uncertaintyNote?: string;
+  status?: 'ok' | 'safety_refusal' | 'error';
+  level?: 'beginner' | 'intermediate' | 'advanced';
+  usedFallbackSynthesis?: boolean;
+  unverifiedCitationIds?: string[];
+  trustLevel?: 'verified' | 'caution' | 'ungrounded';
+  agentTrace?: AgentStepTrace[];
 }
 
 export interface Conversation {

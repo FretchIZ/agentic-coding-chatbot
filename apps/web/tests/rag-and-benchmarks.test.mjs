@@ -17,7 +17,7 @@ test('BM25 RAG retriever ranks canonical peer-reviewed passages accurately', () 
   const pbmc = retrieveBiologyPassages('CD3D CD3E IL7R healthy human PBMC T cell markers', undefined, 3);
   assert.ok(pbmc.length >= 1);
   assert.equal(pbmc[0].chunk.pmid, '28091601');
-  assert.equal(pbmc[0].score, 1);
+  assert.ok(pbmc[0].score > 0.7 && pbmc[0].score <= 1);
 
   const esm = retrieveBiologyPassages('ESM-2 protein language model UniRef50 QLoRA', undefined, 3);
   assert.equal(esm[0].chunk.pmid, '36927031');
