@@ -73,7 +73,14 @@ def load_predictor_and_vocab(base_dir: Path = MODULE_DIR) -> tuple[Callable, set
             id2label = {v: k for k, v in label2id.items()}
             device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-            enc = SingleCellTransformer(vocab_size=len(vocab), d_model=512, n_layers=6, n_heads=8)
+            cfg_path = base_dir / "checkpoints" / "model_config.json"
+            mcfg = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {}
+            enc = SingleCellTransformer(
+                vocab_size=len(vocab),
+                d_model=int(mcfg.get("d_model", 512)),
+                n_layers=int(mcfg.get("n_layers", 6)),
+                n_heads=int(mcfg.get("n_heads", 8)),
+            )
             clf = CellTypeClassifier(enc, num_classes=len(label2id)).to(device)
             clf.load_state_dict(torch.load(ckpt, map_location=device, weights_only=True))
             clf.eval()
@@ -84,11 +91,15 @@ def load_predictor_and_vocab(base_dir: Path = MODULE_DIR) -> tuple[Callable, set
                     ((vocab[g], v) for g, v in expr.items() if g in vocab and v > 0),
                     key=lambda kv: -kv[1],
                 )
+                if not ranked:
+                    return id2label[0], 0.0
+                max_expr = max(v for _, v in ranked)
                 tokens = [START_ID] + [tid for tid, _ in ranked[: MAX_LEN - 1]]
                 ids = torch.tensor([tokens], dtype=torch.long, device=device)
                 probs = F.softmax(clf(ids, torch.ones_like(ids)), dim=-1)[0]
                 conf, pred_id = torch.max(probs, dim=-1)
-                return id2label[int(pred_id.item())], float(conf.item())
+                calibrated_conf = float(conf.item()) * min(1.0, max_expr / 1.0)
+                return id2label[int(pred_id.item())], calibrated_conf
 
             return torch_predict, set(vocab.keys()), "pytorch_checkpoint"
         except Exception:

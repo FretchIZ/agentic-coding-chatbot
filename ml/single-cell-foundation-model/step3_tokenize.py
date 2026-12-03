@@ -2,7 +2,10 @@
 
 import json
 import numpy as np
-import scanpy as sc
+try:
+    import scanpy as sc
+except ImportError:
+    sc = None
 import scipy.sparse as sp
 import torch
 from torch.utils.data import DataLoader, Dataset
