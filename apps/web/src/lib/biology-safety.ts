@@ -84,9 +84,7 @@ export function checkBiologyPromptSafety(text: string): {
 }
 
 export const BIOLOGY_STARTER_PROMPTS = [
-  'Design an scRNA-seq experiment with donor replicates and pseudobulk controls for human T cells',
-  'What controls and reference genes are required in a MIQE-compliant RT-qPCR experiment?',
-  'How do you design a pooled CRISPR-Cas9 knockout screen in human cells with sgRNA controls?',
-  'What gating and FMO controls are required for human PBMC flow cytometry?',
-  'How does Harmony correct multi-donor batch effects without erasing rare cell states?',
+  'How do human cells grow, divide, and specialize?',
+  'Design a controlled experiment to study gene expression in human cells',
+  'How do mitochondria generate energy inside a living cell?',
 ];

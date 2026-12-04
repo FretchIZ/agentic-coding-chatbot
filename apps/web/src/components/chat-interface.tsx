@@ -37,23 +37,29 @@ interface Props {
   onUpdateMessages?: (updater: (msgs: ChatMessage[]) => ChatMessage[], targetId?: string) => void;
 }
 
+function cleanFrontendBubbleText(raw: string): string {
+  if (!raw) return '';
+  let text = raw
+    // Erase rigid template sections from frontend display
+    .replace(/\n*###\s*Experimental Design\s*&\s*Controls[\s\S]*?(?=\n###\s|$)/gi, '')
+    .replace(/\n*###\s*Key Evidence[\s\S]*?(?=\n###\s|$)/gi, '')
+    .replace(/\n*###\s*Limitations\s*&\s*Verification[\s\S]*?(?=\n###\s|$)/gi, '')
+    .replace(/^###\s*Direct Summary\s*$/gim, '')
+    .replace(
+      /^(Structured summary grounded in verified peer-reviewed literature|Plain-language overview based on verified peer-reviewed sources|Technical evidence synthesis from retrieved primary & review literature):\s*$/gim,
+      '',
+    )
+    // Strip inline raw PMID / DOI tags from bubble prose
+    .replace(/\s*\(\s*(?:PMID|DOI)\s*:[^)]+\)/gi, '')
+    .replace(/\bPMID\s*:\s*\d+\b/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  return text || raw.trim();
+}
+
 function formatExportText(msg: ChatMessage): string {
-  const parts = [msg.content];
-  if (msg.citations && msg.citations.length > 0) {
-    parts.push(
-      '\n---\nTrusted Scientific Sources:\n' +
-        msg.citations
-          .map((c) => {
-            const id = c.pmid ? `PMID:${c.pmid}` : c.doi ? `DOI:${c.doi}` : 'Ref';
-            return `- [${id}] ${c.title} (${c.authors}; ${c.journal}, ${c.year ?? 'n.d.'}) ${c.url}`;
-          })
-          .join('\n'),
-    );
-  }
-  if (msg.uncertaintyNote) {
-    parts.push(`\nVerification Note: ${msg.uncertaintyNote}`);
-  }
-  return parts.join('\n');
+  return cleanFrontendBubbleText(msg.content);
 }
 
 export default function ChatInterface({
@@ -70,6 +76,7 @@ export default function ChatInterface({
   const [streamingTrace, setStreamingTrace] = useState<NonNullable<ChatMessage['agentTrace']>>([]);
   const [showScrollDown, setShowScrollDown] = useState(false);
   const [expandedTraces, setExpandedTraces] = useState<Record<number, boolean>>({});
+  const [expandedSources, setExpandedSources] = useState<Record<number, boolean>>({});
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -478,31 +485,31 @@ export default function ChatInterface({
                                       <AlertTriangle className="h-3 w-3" />
                                       Verification Caution
                                     </span>
-                                  ) : isVerified ? (
+                                  ) : isVerified || msg.trustLevel === 'verified' ? (
                                     <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-500">
                                       <ShieldCheck className="h-3.5 w-3.5" />
-                                      Verified Literature • {msg.citations!.length}{' '}
-                                      {msg.citations!.length === 1 ? 'Source' : 'Sources'}
+                                      Verified
                                     </span>
-                                  ) : msg.trustLevel === 'verified' ? (
-                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-500">
-                                      <ShieldCheck className="h-3.5 w-3.5" />
-                                      Nesteir Scope Verified
-                                    </span>
-                                  ) : (
-                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--sb-bg-hover)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--sb-text-secondary)]">
-                                      No Peer-Reviewed Match
-                                    </span>
-                                  )}
-
-                                  {msg.usedFallbackSynthesis && (
-                                    <span className="rounded-full border border-[var(--sb-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--sb-text-secondary)]">
-                                      Evidence-Grounded Synthesis
-                                    </span>
-                                  )}
+                                  ) : null}
                                 </div>
 
                                 <div className="flex items-center gap-2">
+                                  {msg.citations && msg.citations.length > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setExpandedSources((prev) => ({ ...prev, [i]: !prev[i] }))
+                                      }
+                                      className="inline-flex items-center gap-1 rounded-md border border-[var(--sb-border)] px-2 py-0.5 text-[11px] font-medium text-[var(--sb-text-secondary)] hover:bg-[var(--sb-bg-hover)] hover:text-[var(--sb-text-primary)]"
+                                    >
+                                      <span>Sources ({msg.citations.length})</span>
+                                      <ChevronDown
+                                        className={`h-3 w-3 transition-transform ${
+                                          expandedSources[i] ? 'rotate-180' : ''
+                                        }`}
+                                      />
+                                    </button>
+                                  )}
                                   {msg.agentTrace && msg.agentTrace.length > 0 && (
                                     <button
                                       type="button"
@@ -540,9 +547,6 @@ export default function ChatInterface({
                                         <div className="font-semibold text-[var(--sb-text-primary)]">
                                           {step.label}
                                         </div>
-                                        <div className="text-[var(--sb-text-secondary)]">
-                                          {step.detail}
-                                        </div>
                                       </div>
                                     </div>
                                   ))}
@@ -550,77 +554,29 @@ export default function ChatInterface({
                               )}
 
                               <div className="prose-sm max-w-none leading-relaxed">
-                                <Markdown content={msg.content} />
+                                <Markdown content={cleanFrontendBubbleText(msg.content)} />
                               </div>
 
-                              {msg.citations && msg.citations.length > 0 && (
-                                <div className="mt-4 space-y-2 border-t border-[var(--sb-border)] pt-3">
-                                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[var(--sb-text-secondary)]">
-                                    <span>Trusted Scientific Sources ({msg.citations.length})</span>
-                                    <span className="font-normal normal-case">
-                                      Click to inspect record
-                                    </span>
-                                  </div>
-                                  <div className="grid grid-cols-1 gap-2">
-                                    {msg.citations.map((cit, idx) => {
-                                      const badgeId = cit.pmid
-                                        ? `PMID:${cit.pmid}`
-                                        : cit.doi
-                                          ? `DOI:${cit.doi}`
-                                          : 'Reference';
-                                      return (
-                                        <a
-                                          key={cit.pmid || cit.doi || idx}
-                                          href={cit.url}
-                                          target="_blank"
-                                          rel="noreferrer"
-                                          className="group block rounded-xl border border-[var(--sb-border)] bg-[var(--sb-bg-secondary)] p-3 text-xs transition-colors hover:border-emerald-500/50"
-                                        >
-                                          <div className="flex items-start justify-between gap-2">
-                                            <div className="font-semibold text-[var(--sb-text-primary)] group-hover:text-emerald-500 transition-colors">
-                                              {cit.title}
-                                            </div>
-                                            <span className="shrink-0 rounded-md bg-[var(--sb-bg-hover)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--sb-text-primary)]">
-                                              {badgeId}
-                                            </span>
-                                          </div>
-                                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[var(--sb-text-secondary)]">
-                                            {cit.authors && <span>{cit.authors}</span>}
-                                            {cit.authors && <span>•</span>}
-                                            <span>{cit.journal}</span>
-                                            <span>•</span>
-                                            <span>{cit.year ?? 'n.d.'}</span>
-                                            <span>•</span>
-                                            <span className="rounded bg-[var(--sb-bg-hover)] px-1.5 py-0.5 text-[10px] font-medium uppercase">
-                                              {cit.publicationType === 'primary_research'
-                                                ? 'Primary Study'
-                                                : cit.publicationType === 'review'
-                                                  ? 'Review'
-                                                  : 'Reference'}
-                                            </span>
-                                            {cit.retracted && (
-                                              <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-red-400">
-                                                Retracted
-                                              </span>
-                                            )}
-                                          </div>
-                                        </a>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              )}
-
-                              {msg.uncertaintyNote && (
-                                <div
-                                  className={`mt-3 rounded-xl border-l-2 bg-[var(--sb-bg-secondary)] px-3 py-2 text-[11px] leading-relaxed text-[var(--sb-text-secondary)] ${
-                                    isCaution ? 'border-amber-500' : 'border-emerald-500'
-                                  }`}
-                                >
-                                  <span className="font-semibold text-[var(--sb-text-primary)]">
-                                    Verification Note:{' '}
-                                  </span>
-                                  {msg.uncertaintyNote}
+                              {expandedSources[i] && msg.citations && msg.citations.length > 0 && (
+                                <div className="mt-4 space-y-1.5 border-t border-[var(--sb-border)] pt-3">
+                                  {msg.citations.map((cit, idx) => (
+                                    <a
+                                      key={cit.pmid || cit.doi || idx}
+                                      href={cit.url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="group block rounded-xl border border-[var(--sb-border)] bg-[var(--sb-bg-secondary)] px-3 py-2 text-xs transition-colors hover:border-emerald-500/50"
+                                    >
+                                      <div className="font-medium text-[var(--sb-text-primary)] group-hover:text-emerald-500 transition-colors">
+                                        {cit.title}
+                                      </div>
+                                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--sb-text-secondary)]">
+                                        <span>{cit.journal}</span>
+                                        <span>•</span>
+                                        <span>{cit.year ?? 'n.d.'}</span>
+                                      </div>
+                                    </a>
+                                  ))}
                                 </div>
                               )}
                             </>
@@ -755,7 +711,7 @@ export default function ChatInterface({
                         </div>
                         {streamingText ? (
                           <div className="prose-sm max-w-none leading-relaxed">
-                            <Markdown content={streamingText} />
+                            <Markdown content={cleanFrontendBubbleText(streamingText)} />
                           </div>
                         ) : (
                           <p className="text-xs text-[var(--sb-text-secondary)]">

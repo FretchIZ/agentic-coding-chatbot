@@ -427,13 +427,13 @@ export function analyzeExperimentalBiologyPlan(question: string): ExperimentPlan
 function buildAssistantOverviewResponse(): string {
   return [
     '### Nesteir — 15-Agent Biology Research & Experiment Assistant',
-    'I design, verify, and synthesize non-hazardous healthy-human (`Homo sapiens`) biology experiments and literature answers using a **15-Agent Scientific & Experimental Verification Pipeline**:',
+    'I help you study human cell biology and design rigorous, controlled experiments using a **15-Agent Scientific & Experimental Verification Pipeline**:',
     '',
-    '- **Experimental Design & Controls:** Positive/negative/vehicle controls, MIQE `RT-qPCR`, `FACS`/`FMO` immunophenotyping, pooled `CRISPR-Cas9` knockout screens, and donor-replicated `scRNA-seq`.',
-    '- **Statistical & Batch Rigor:** Donor-level pseudobulk `DESeq2`/`edgeR` (`BH-FDR < 0.05`), `Harmony` multi-donor integration, `MAGeCK` screen analysis, and zero-leakage `80/10/10` donor splits.',
-    '- **Foundation Models & Molecular Biology:** `Geneformer`, `scGPT`, `ESM-2`, `AlphaFold` (`pLDDT`/`PAE`), DNA/chromatin organization, and cellular bioenergetics.',
+    '- **Cell Biology Study:** Clear mechanistic explanations of DNA, chromosomes, gene transcription, protein structure, cellular metabolism, and immune lineages.',
+    '- **Rigorous Experimental Design:** Hypothesis formulation, positive and negative controls, independent biological donor replicates, quality control, and statistical testing.',
+    '- **Verified Scientific Grounding:** Every claim is checked against peer-reviewed literature and scope guardrails.',
     '',
-    'Ask any biology research or experimental design question to run all **15 verification agents** with verified `PMID` / `DOI` citations.',
+    'Ask a cell biology or experimental design question to begin.',
   ].join('\n');
 }
 
