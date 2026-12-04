@@ -322,5 +322,36 @@ test('E2E Chat Test 6: NESTEIR_MODEL_URL live SSE token streaming + Bearer auth 
   }
 });
 
+test('E2E Chat Test 7: Conversational greetings respond instantly with Nesteir overview without Europe PMC abort text', async () => {
+  const store = new MemoryBioScholarStore();
+  const { user } = await registerUser(store, {
+    email: 'greet-e2e@bio.edu',
+    password: 'StrongPassword!2026',
+  });
+  const conv = await store.createConversation(user.id, 'New Research Chat');
 
+  let externalSearchCalled = false;
+  const streamed = [];
+  const res = await runAuthenticatedBiologyQA(
+    store,
+    {
+      userId: user.id,
+      conversationId: conv.id,
+      question: 'hi',
+    },
+    {
+      searchLiterature: async () => {
+        externalSearchCalled = true;
+        return { papers: [] };
+      },
+      onToken: (t) => streamed.push(t),
+    },
+  );
 
+  assert.equal(res.ok, true);
+  assert.equal(externalSearchCalled, false);
+  assert.equal(res.trustLevel, 'verified');
+  assert.ok(res.assistantMessage?.content.includes('Nesteir — Human Biology Research Assistant'));
+  assert.ok(!res.assistantMessage?.content.includes('aborted'));
+  assert.ok(streamed.join('').includes('4-Agent Scientific Verification Pipeline'));
+});

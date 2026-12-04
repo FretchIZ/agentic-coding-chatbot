@@ -30,6 +30,7 @@ const QUERY_FILLER_WORDS = new Set([
   'does', 'do', 'did', 'can', 'could', 'would', 'should', 'explain', 'describe', 'define',
   'tell', 'me', 'please', 'give', 'show', 'between', 'difference', 'and', 'or', 'that',
   'this', 'these', 'those', 'its', 'their', 'they', 'them', 'your', 'our', 'formula',
+  'hi', 'hello', 'hey', 'help', 'thanks', 'thank', 'work', 'works', 'working', 'overview', 'summary',
 ]);
 
 /**
@@ -45,9 +46,9 @@ export function buildEuropePMCQuery(rawQuery: string): string {
     .map((t) => t.replace(/^-+|-+$/g, ''))
     .filter((t) => t.length >= 2 && !QUERY_FILLER_WORDS.has(t));
 
-  const unique = Array.from(new Set(tokens)).slice(0, 8);
+  const unique = Array.from(new Set(tokens)).slice(0, 6);
   if (unique.length === 0) {
-    return (rawQuery || '').replace(/[^\w\s]/g, ' ').trim().slice(0, 120);
+    return '';
   }
   const core = unique.map((t) => (t.includes('-') ? `"${t}"` : t)).join(' AND ');
   return `(${core}) AND HAS_ABSTRACT:y NOT PUB_TYPE:"Retracted Publication"`;
@@ -179,7 +180,13 @@ export async function searchEuropePMC(
     const parsed = parseEuropePMCResults(json).filter((p) => !p.retracted && p.abstractText.length >= 40);
     return { papers: parsed.slice(0, Math.max(limit, 4)) };
   } catch (err: any) {
-    return { papers: [], retrievalError: err?.message || 'Literature retrieval unavailable' };
+    const isAbort = err?.name === 'AbortError' || /aborted/i.test(String(err?.message || ''));
+    return {
+      papers: [],
+      retrievalError: isAbort
+        ? 'Live Europe PMC search timed out'
+        : err?.message || 'Literature retrieval unavailable',
+    };
   } finally {
     clearTimeout(timer);
   }

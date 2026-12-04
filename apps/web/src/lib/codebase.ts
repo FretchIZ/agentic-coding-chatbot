@@ -8,6 +8,7 @@ interface DirEntry {
   name: string;
   type: 'file' | 'dir';
   path: string;
+  size?: number;
   children?: DirEntry[];
 }
 

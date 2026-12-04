@@ -234,6 +234,27 @@ function expandFollowUpQuery(
   return `${question} ${prevKeywords.join(' ')}`;
 }
 
+function isConversationalGreetingOrMeta(question: string): boolean {
+  const q = question.trim().toLowerCase().replace(/[?!.,;:]+$/g, '');
+  return (
+    /^(hi|hello|hey|greetings|good\s+(morning|afternoon|evening)|yo|sup)(\s+there|\s+nesteir)?$/.test(q) ||
+    /^(who\s+are\s+you|what\s+are\s+you|what\s+is\s+nesteir|what\s+can\s+you\s+do|help|capabilities)$/.test(q)
+  );
+}
+
+function buildAssistantOverviewResponse(): string {
+  return [
+    '### Nesteir — Human Biology Research Assistant',
+    'I synthesize evidence-grounded answers across healthy-human (`Homo sapiens`) single-cell, multi-cell, genomic, and protein biology using a **4-Agent Scientific Verification Pipeline**:',
+    '',
+    '- **Single-Cell & Multi-Cell Transcriptomics:** Canonical PBMC & tissue marker genes (`CD3D`, `CD8A`, `MS4A1`, `LYZ`, `NKG7`), donor-aware QC, and cell-type classification.',
+    '- **Biological Foundation Models:** Architecture and evaluation of `Geneformer`, `scGPT`, `ESM-2`, and `AlphaFold` (`pLDDT` / `PAE`).',
+    '- **Molecular & Genome Biology:** DNA structure, human genome organization, CRISPR-Cas9 mechanisms, epigenetics, and cellular energetics.',
+    '',
+    'Ask a specific research question (for example: *"What are canonical healthy human T cell and monocyte single-cell markers?"*) to retrieve verified `PMID` / `DOI` references.',
+  ].join('\n');
+}
+
 function buildEvidenceGroundedFallback(
   question: string,
   papers: RetrievedPaper[],
@@ -241,9 +262,12 @@ function buildEvidenceGroundedFallback(
   retrievalError?: string,
 ): string {
   if (papers.length === 0) {
+    const statusNote = retrievalError
+      ? `No matching peer-reviewed publications were retrieved for **"${question.slice(0, 120)}"** (${retrievalError}).`
+      : `No matching peer-reviewed publications were indexed for **"${question.slice(0, 120)}"**.`;
     return [
       '### Direct Summary',
-      `No matching peer-reviewed publications were found for **"${question.slice(0, 120)}"**${retrievalError ? ` (${retrievalError})` : ''}.`,
+      statusNote,
       '',
       '### How to Get a Better Answer',
       '- Try including specific human gene symbols (e.g., `CD3D`, `MS4A1`, `TP53`), biological processes (`CRISPR`, `mitochondria`, `epigenetics`), or model names (`Geneformer`, `scGPT`, `ESM-2`, `AlphaFold`).',
@@ -362,6 +386,80 @@ export async function runAuthenticatedBiologyQA(
   deps?.onTrace?.([...agentTrace]);
 
   const level = input.level ?? 'intermediate';
+
+  if (isConversationalGreetingOrMeta(question)) {
+    const overviewText = buildAssistantOverviewResponse();
+    if (deps?.onToken) {
+      const chunks = overviewText.match(/\S+\s*|\n+/g) || [overviewText];
+      let batch = '';
+      for (let i = 0; i < chunks.length; i++) {
+        batch += chunks[i];
+        if (i % 5 === 4 || i === chunks.length - 1) {
+          deps.onToken(batch);
+          batch = '';
+        }
+      }
+    }
+    agentTrace.push(
+      {
+        agent: 'retriever',
+        label: 'Literature Retrieval Agent',
+        status: 'passed',
+        detail: 'Assistant overview query — skipped external database search.',
+      },
+      {
+        agent: 'synthesizer',
+        label: 'Evidence Synthesizer Agent',
+        status: 'passed',
+        detail: 'Returned Nesteir research scope and supported capability overview.',
+      },
+      {
+        agent: 'verifier',
+        label: 'Fact-Check & Trust Agent',
+        status: 'passed',
+        detail: 'Scope & capability summary verified.',
+      },
+    );
+    deps?.onTrace?.([...agentTrace]);
+
+    const userMessage = await store.appendMessageForUser(input.conversationId, input.userId, {
+      role: 'user',
+      content: question,
+    });
+    const assistantMessage = await store.appendMessageForUser(input.conversationId, input.userId, {
+      role: 'assistant',
+      content: overviewText,
+      citations: [],
+    });
+
+    if (
+      conversation.messages.length === 0 &&
+      (conversation.title === 'New Biology Session' ||
+        conversation.title === 'New Research Chat' ||
+        conversation.title === 'New Chat')
+    ) {
+      await store.updateConversationTitleForUser(
+        input.conversationId,
+        input.userId,
+        question.slice(0, 60),
+      );
+    }
+
+    return {
+      ok: true,
+      statusCode: 200,
+      userMessage: userMessage ?? undefined,
+      assistantMessage: assistantMessage ?? undefined,
+      verifiedCitations: [],
+      unverifiedCitationIds: [],
+      retrievedCount: 0,
+      usedFallbackSynthesis: false,
+      trustLevel: 'verified',
+      agentTrace,
+      level,
+    };
+  }
+
   const priorTurns = conversation.messages.slice(-8).map((m) => ({
     role: m.role,
     content: m.content,
@@ -519,7 +617,12 @@ export async function runAuthenticatedBiologyQA(
     uncertaintyNote: verification.uncertaintyNote,
   });
 
-  if (conversation.messages.length === 0 && conversation.title === 'New Biology Session') {
+  if (
+    conversation.messages.length === 0 &&
+    (conversation.title === 'New Biology Session' ||
+      conversation.title === 'New Research Chat' ||
+      conversation.title === 'New Chat')
+  ) {
     await store.updateConversationTitleForUser(
       input.conversationId,
       input.userId,

@@ -77,9 +77,10 @@ export default function ChatInterface({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
+    if (isProcessing) return;
     if (conversation) setMessages(conversation.messages);
     else setMessages([]);
-  }, [conversation?.id, conversation?.updatedAt]);
+  }, [conversation?.id, conversation?.updatedAt, isProcessing]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -118,7 +119,7 @@ export default function ChatInterface({
       .slice(-6)
       .map((m) => ({ role: m.role, content: m.content }));
 
-    let targetUserIndex = retryIndex;
+    const targetUserIndex = typeof retryIndex === 'number' ? retryIndex : messages.length;
 
     if (typeof retryIndex === 'number') {
       setMessages((prev) =>
@@ -132,10 +133,7 @@ export default function ChatInterface({
       }
     } else {
       const userMsg: ChatMessage = { role: 'user', content: textToSend, sendFailed: false };
-      setMessages((prev) => {
-        targetUserIndex = prev.length;
-        return [...prev, userMsg];
-      });
+      setMessages((prev) => [...prev, userMsg]);
       if (convId) onAddMessage(userMsg, convId);
       setInput('');
     }
@@ -517,6 +515,11 @@ export default function ChatInterface({
                                       <ShieldCheck className="h-3.5 w-3.5" />
                                       Verified Literature • {msg.citations!.length}{' '}
                                       {msg.citations!.length === 1 ? 'Source' : 'Sources'}
+                                    </span>
+                                  ) : msg.trustLevel === 'verified' ? (
+                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-500">
+                                      <ShieldCheck className="h-3.5 w-3.5" />
+                                      Nesteir Scope Verified
                                     </span>
                                   ) : (
                                     <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--sb-bg-hover)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--sb-text-secondary)]">

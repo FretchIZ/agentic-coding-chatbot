@@ -85,12 +85,22 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'conversationId is required.' }, { status: 400 });
     }
 
-    if (!process.env.DATABASE_URL && store instanceof MemoryBioScholarStore && conversationId.startsWith('conv_')) {
+    let activeStore: BioScholarStore = store;
+    if (conversationId.startsWith('conv_local_')) {
+      const localFallbackStore = new MemoryBioScholarStore();
+      localFallbackStore.hydrateStatelessConversation(
+        conversationId,
+        auth.user.id,
+        question.slice(0, 60) || 'Research Session',
+      );
+      await seedPriorHistoryIfEmpty(localFallbackStore, conversationId, auth.user.id, body?.history);
+      activeStore = localFallbackStore;
+    } else if (!process.env.DATABASE_URL && store instanceof MemoryBioScholarStore && conversationId.startsWith('conv_')) {
       store.hydrateStatelessConversation(conversationId, auth.user.id, question.slice(0, 60));
       await seedPriorHistoryIfEmpty(store, conversationId, auth.user.id, body?.history);
     }
 
-    const result = await runAuthenticatedBiologyQA(store, {
+    const result = await runAuthenticatedBiologyQA(activeStore, {
       userId: auth.user.id,
       conversationId,
       question,

@@ -214,6 +214,12 @@ export function useConversations(userId?: string | null) {
 
   const create = useCallback(
     async (initialTitle = 'New Research Chat'): Promise<string> => {
+      const existingEmpty = list.find((c) => c.messages.length === 0);
+      if (existingEmpty) {
+        setActiveId(existingEmpty.id);
+        return existingEmpty.id;
+      }
+
       const now = new Date().toISOString();
       const makeLocalFallback = (): Conversation => ({
         id: `conv_local_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
@@ -250,7 +256,7 @@ export function useConversations(userId?: string | null) {
       setActiveId(localConv.id);
       return localConv.id;
     },
-    [persistAndSet, requiresAuth],
+    [list, persistAndSet, requiresAuth],
   );
 
   const select = useCallback(

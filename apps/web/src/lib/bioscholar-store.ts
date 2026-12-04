@@ -387,7 +387,12 @@ export class PrismaBioScholarStore implements BioScholarStore {
         role: msg.role === 'user' ? 'USER' : 'ASSISTANT',
         content: msg.content,
         metadata: msg.citations || msg.uncertaintyNote
-          ? { citations: msg.citations ?? [], uncertaintyNote: msg.uncertaintyNote ?? null }
+          ? (JSON.parse(
+              JSON.stringify({
+                citations: msg.citations ?? [],
+                uncertaintyNote: msg.uncertaintyNote ?? null,
+              }),
+            ) as Record<string, never>)
           : undefined,
       },
     });

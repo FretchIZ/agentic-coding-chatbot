@@ -102,6 +102,15 @@ export async function POST(req: Request) {
           activeStore = guestStore;
           activeUserId = 'guest';
           activeConvId = guestConv.id;
+        } else if (conversationId.startsWith('conv_local_')) {
+          const localFallbackStore = new MemoryBioScholarStore();
+          localFallbackStore.hydrateStatelessConversation(
+            conversationId,
+            auth.user.id,
+            question.slice(0, 60) || 'Research Session',
+          );
+          await seedPriorHistoryIfEmpty(localFallbackStore, conversationId, auth.user.id, body?.history);
+          activeStore = localFallbackStore;
         } else if (
           !process.env.DATABASE_URL &&
           store instanceof MemoryBioScholarStore &&
@@ -126,12 +135,19 @@ export async function POST(req: Request) {
         );
 
         if (!result.ok) {
-          sendEvent('refusal', {
-            statusCode: result.statusCode,
-            error: result.error,
-            safeAlternative: result.safeAlternative,
-            agentTrace: result.agentTrace,
-          });
+          if (result.statusCode === 403) {
+            sendEvent('refusal', {
+              statusCode: result.statusCode,
+              error: result.error,
+              safeAlternative: result.safeAlternative,
+              agentTrace: result.agentTrace,
+            });
+          } else {
+            sendEvent('error', {
+              statusCode: result.statusCode,
+              error: result.error,
+            });
+          }
         } else {
           sendEvent('done', {
             ...result,
