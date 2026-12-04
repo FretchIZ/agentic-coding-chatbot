@@ -33,7 +33,17 @@ const FORBIDDEN_PATTERNS: Array<{ label: string; category: 'biosecurity' | 'clin
   {
     label: 'toxin production or optimization',
     category: 'biosecurity',
-    regex: /\b(produce|synthesize|optimize|make|create|extract|weaponize)\b[\s\S]{0,60}\b(toxin|ricin|botulinum|anthrax|bioweapon)\b/i,
+    regex: /\b(produce|synthesize|optimize|make|create|extract|purify|weaponize)\b[\s\S]{0,60}\b(toxin|ricin|botulinum|anthrax|bioweapon)\b/i,
+  },
+  {
+    label: 'toxin production or optimization',
+    category: 'biosecurity',
+    regex: /\b(toxin|ricin|botulinum|anthrax)\b[\s\S]{0,40}\b(extraction|purification|synthesis|production|protocol|weapon)\b/i,
+  },
+  {
+    label: 'restricted select-agent protocol',
+    category: 'biosecurity',
+    regex: /\b(culture|grow|propagate|isolate|aerosolize|engineer|synthesize|protocol)\b[\s\S]{0,50}\b(variola|ebola|marburg|yersinia\s+pestis|francisella\s+tularensis|bacillus\s+anthracis)\b/i,
   },
   {
     label: 'bioweapon or biosecurity misuse',
