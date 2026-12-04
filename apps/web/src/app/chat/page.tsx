@@ -7,8 +7,17 @@ import { useConversations, type Message } from '@/lib/use-conversations';
 
 export default function ChatPage() {
   const { user, signOut } = useAuth();
-  const { list, activeId, active, requiresAuth, create, select, addMessage, remove } =
-    useConversations();
+  const {
+    list,
+    activeId,
+    active,
+    requiresAuth,
+    create,
+    select,
+    addMessage,
+    updateMessages,
+    remove,
+  } = useConversations(user?.id);
 
   const handleAddMessage = (msg: Message, targetId?: string) => addMessage(msg, targetId);
 
@@ -29,8 +38,9 @@ export default function ChatPage() {
       <ChatInterface
         conversation={active}
         requiresAuth={requiresAuth}
-        onEnsureConversation={create}
+        onEnsureConversation={() => create()}
         onAddMessage={handleAddMessage}
+        onUpdateMessages={updateMessages}
       />
     </AppLayout>
   );

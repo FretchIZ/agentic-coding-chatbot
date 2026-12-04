@@ -35,6 +35,7 @@ interface Props {
   requiresAuth?: boolean;
   onEnsureConversation?: () => Promise<string | null>;
   onAddMessage: (msg: ChatMessage, targetId?: string) => void;
+  onUpdateMessages?: (updater: (msgs: ChatMessage[]) => ChatMessage[], targetId?: string) => void;
 }
 
 function formatExportText(msg: ChatMessage): string {
@@ -61,6 +62,7 @@ export default function ChatInterface({
   requiresAuth = false,
   onEnsureConversation,
   onAddMessage,
+  onUpdateMessages,
 }: Props) {
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -75,7 +77,7 @@ export default function ChatInterface({
   useEffect(() => {
     if (conversation) setMessages(conversation.messages);
     else setMessages([]);
-  }, [conversation?.id, conversation?.messages?.length]);
+  }, [conversation?.id, conversation?.updatedAt]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -102,18 +104,30 @@ export default function ChatInterface({
   const submitQuery = async (textToSend: string, retryIndex?: number) => {
     if (!textToSend || isProcessing) return;
 
+    // Always ensure a recorded sidebar conversation exists (both signed-in and guest)
     let convId = conversation?.id || null;
-    if (!requiresAuth && !convId && onEnsureConversation) {
+    if (!convId && onEnsureConversation) {
       convId = await onEnsureConversation();
     }
 
     const activeLevel = level;
+    const priorHistory = (typeof retryIndex === 'number' ? messages.slice(0, retryIndex) : messages)
+      .filter((m) => !m.sendFailed && m.status !== 'error')
+      .slice(-6)
+      .map((m) => ({ role: m.role, content: m.content }));
+
     let targetUserIndex = retryIndex;
 
     if (typeof retryIndex === 'number') {
       setMessages((prev) =>
         prev.map((m, idx) => (idx === retryIndex ? { ...m, sendFailed: false } : m)),
       );
+      if (convId && onUpdateMessages) {
+        onUpdateMessages(
+          (prev) => prev.map((m, idx) => (idx === retryIndex ? { ...m, sendFailed: false } : m)),
+          convId,
+        );
+      }
     } else {
       const userMsg: ChatMessage = { role: 'user', content: textToSend, sendFailed: false };
       setMessages((prev) => {
@@ -126,6 +140,19 @@ export default function ChatInterface({
 
     setIsProcessing(true);
 
+    const markUserSendFailed = () => {
+      setMessages((prev) =>
+        prev.map((m, idx) => (idx === targetUserIndex ? { ...m, sendFailed: true } : m)),
+      );
+      if (convId && onUpdateMessages) {
+        onUpdateMessages(
+          (prev) =>
+            prev.map((m, idx) => (idx === targetUserIndex ? { ...m, sendFailed: true } : m)),
+          convId,
+        );
+      }
+    };
+
     try {
       const res = await fetch('/api/bioscholar/ask', {
         method: 'POST',
@@ -134,6 +161,7 @@ export default function ChatInterface({
           ...(convId ? { conversationId: convId } : {}),
           question: textToSend,
           level: activeLevel,
+          history: priorHistory,
         }),
       });
 
@@ -159,15 +187,11 @@ export default function ChatInterface({
             agentTrace: data?.agentTrace,
           };
           setMessages((prev) => [...prev, refusalMsg]);
+          if (convId) onAddMessage(refusalMsg, convId);
           return;
         }
 
-        // Transient or server failure -> mark user message with Failed to send + Retry button
-        setMessages((prev) =>
-          prev.map((m, idx) =>
-            idx === targetUserIndex ? { ...m, sendFailed: true } : m,
-          ),
-        );
+        markUserSendFailed();
         toast.error(data?.error || `Request failed (HTTP ${res.status}).`);
         return;
       }
@@ -189,11 +213,7 @@ export default function ChatInterface({
       setMessages((prev) => [...prev, assistantMsg]);
       if (convId) onAddMessage(assistantMsg, convId);
     } catch {
-      setMessages((prev) =>
-        prev.map((m, idx) =>
-          idx === targetUserIndex ? { ...m, sendFailed: true } : m,
-        ),
-      );
+      markUserSendFailed();
       toast.error('Failed to send message. Click Retry to resend.');
     } finally {
       setIsProcessing(false);
@@ -208,11 +228,16 @@ export default function ChatInterface({
 
   const handleRegenerate = (assistantIndex: number) => {
     if (isProcessing) return;
-    // Find preceding user message
     for (let j = assistantIndex - 1; j >= 0; j--) {
       if (messages[j]?.role === 'user') {
         const question = messages[j].content;
         setMessages((prev) => prev.filter((_, idx) => idx !== assistantIndex));
+        if (conversation?.id && onUpdateMessages) {
+          onUpdateMessages(
+            (prev) => prev.filter((_, idx) => idx !== assistantIndex),
+            conversation.id,
+          );
+        }
         submitQuery(question, j);
         return;
       }
@@ -220,15 +245,22 @@ export default function ChatInterface({
   };
 
   const toggleFeedback = (index: number, value: 'like' | 'dislike') => {
-    setMessages((prev) =>
+    const applyToggle = (prev: ChatMessage[]) =>
       prev.map((m, idx) => {
         if (idx !== index) return m;
         const next = m.feedback === value ? null : value;
-        if (next === 'like') toast.success('Marked as helpful');
-        else if (next === 'dislike') toast('Feedback recorded');
         return { ...m, feedback: next };
-      }),
-    );
+      });
+
+    const current = messages[index]?.feedback;
+    const next = current === value ? null : value;
+    if (next === 'like') toast.success('Marked as helpful');
+    else if (next === 'dislike') toast('Feedback recorded');
+
+    setMessages(applyToggle);
+    if (conversation?.id && onUpdateMessages) {
+      onUpdateMessages(applyToggle, conversation.id);
+    }
   };
 
   const isEmpty = messages.length === 0 && !isProcessing;
@@ -302,7 +334,7 @@ export default function ChatInterface({
 
             {requiresAuth && (
               <div className="mt-5 flex flex-wrap items-center justify-center gap-3 text-xs text-[var(--sb-text-secondary)]">
-                <span>Guest mode active (unsaved). Sign in to save private sessions:</span>
+                <span>Chats are recorded in your sidebar on this device. Sign in to sync to your account:</span>
                 <Link href="/sign-in" className="font-medium text-[var(--sb-accent)] hover:underline">
                   Sign in
                 </Link>
@@ -333,9 +365,9 @@ export default function ChatInterface({
         <>
           {requiresAuth && (
             <div className="flex items-center justify-between border-b border-[var(--sb-border)] bg-[var(--sb-bg-primary)]/70 px-4 py-1.5 text-[11px] text-[var(--sb-text-secondary)] sm:px-8">
-              <span>Guest session — answers are verified in real time but not saved across refreshes.</span>
+              <span>Recorded in sidebar on this device — sign in to sync across devices.</span>
               <Link href="/sign-in" className="font-medium text-[var(--sb-accent)] hover:underline">
-                Sign in to save
+                Sign in
               </Link>
             </div>
           )}

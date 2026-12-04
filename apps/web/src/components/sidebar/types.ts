@@ -8,6 +8,7 @@ export interface SidebarConversation {
   title: string;
   updatedAt: string;
   preview?: string;
+  messageCount?: number;
 }
 
 export interface SidebarUser {

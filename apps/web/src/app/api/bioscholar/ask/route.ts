@@ -1,11 +1,31 @@
 import { NextResponse } from 'next/server';
 import { authenticateRequest } from '@/lib/bioscholar-auth';
-import { getBioScholarStore, MemoryBioScholarStore } from '@/lib/bioscholar-store';
+import { getBioScholarStore, MemoryBioScholarStore, type BioScholarStore } from '@/lib/bioscholar-store';
 import { runAuthenticatedBiologyQA } from '@/lib/bioscholar-workflow';
 import { checkRateLimit } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+
+async function seedPriorHistoryIfEmpty(
+  store: BioScholarStore,
+  conversationId: string,
+  userId: string,
+  rawHistory: unknown,
+): Promise<void> {
+  if (!Array.isArray(rawHistory) || rawHistory.length === 0) return;
+  const existing = await store.getConversationForUser(conversationId, userId);
+  if (!existing || existing.messages.length > 0) return;
+
+  for (const item of rawHistory.slice(-6)) {
+    if (!item || typeof item !== 'object') continue;
+    const role = (item as any).role === 'assistant' ? 'assistant' : (item as any).role === 'user' ? 'user' : null;
+    const content = typeof (item as any).content === 'string' ? (item as any).content.trim().slice(0, 3000) : '';
+    if (role && content) {
+      await store.appendMessageForUser(conversationId, userId, { role, content });
+    }
+  }
+}
 
 export async function POST(req: Request) {
   const store = getBioScholarStore();
@@ -39,10 +59,11 @@ export async function POST(req: Request) {
       body?.level === 'beginner' || body?.level === 'advanced' ? body.level : 'intermediate';
 
     // Guest mode: run the exact same 4-agent safety + Hybrid RAG + citation verification
-    // inside an ephemeral isolated store without touching any user's private conversations.
+    // inside an ephemeral isolated store seeded with bounded turn history for follow-ups.
     if (!auth) {
       const guestStore = new MemoryBioScholarStore();
       const guestConv = await guestStore.createConversation('guest', question.slice(0, 60) || 'Guest Session');
+      await seedPriorHistoryIfEmpty(guestStore, guestConv.id, 'guest', body?.history);
       const result = await runAuthenticatedBiologyQA(guestStore, {
         userId: 'guest',
         conversationId: guestConv.id,
@@ -66,6 +87,7 @@ export async function POST(req: Request) {
 
     if (!process.env.DATABASE_URL && store instanceof MemoryBioScholarStore && conversationId.startsWith('conv_')) {
       store.hydrateStatelessConversation(conversationId, auth.user.id, question.slice(0, 60));
+      await seedPriorHistoryIfEmpty(store, conversationId, auth.user.id, body?.history);
     }
 
     const result = await runAuthenticatedBiologyQA(store, {
