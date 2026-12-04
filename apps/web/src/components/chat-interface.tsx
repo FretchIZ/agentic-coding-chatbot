@@ -8,25 +8,36 @@ import {
   ArrowUp,
   CheckCircle2,
   ChevronDown,
+  CopyIcon,
   Download,
+  RefreshCcwIcon,
   Share2,
   ShieldAlert,
   ShieldCheck,
   Terminal,
+  ThumbsDownIcon,
+  ThumbsUpIcon,
 } from 'lucide-react';
 import Link from 'next/link';
 import Markdown from './markdown';
-import type { Conversation, Message } from '@/lib/use-conversations';
+import { Bubble, BubbleContent } from '@/components/ui/bubble';
+import { Button } from '@/components/ui/button';
+import {
+  Message,
+  MessageContent,
+  MessageFooter,
+} from '@/components/ui/message';
+import type { Conversation, Message as ChatMessage } from '@/lib/use-conversations';
 import { BIOLOGY_STARTER_PROMPTS } from '@/lib/biology-safety';
 
 interface Props {
   conversation: Conversation | null;
   requiresAuth?: boolean;
   onEnsureConversation?: () => Promise<string | null>;
-  onAddMessage: (msg: Message, targetId?: string) => void;
+  onAddMessage: (msg: ChatMessage, targetId?: string) => void;
 }
 
-function formatExportText(msg: Message): string {
+function formatExportText(msg: ChatMessage): string {
   const parts = [msg.content];
   if (msg.citations && msg.citations.length > 0) {
     parts.push(
@@ -52,7 +63,7 @@ export default function ChatInterface({
   onAddMessage,
 }: Props) {
   const [input, setInput] = useState('');
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [level, setLevel] = useState<'beginner' | 'intermediate' | 'advanced'>('intermediate');
   const [showScrollDown, setShowScrollDown] = useState(false);
@@ -88,8 +99,7 @@ export default function ChatInterface({
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  const handleSend = async (overrideText?: string) => {
-    const textToSend = (overrideText ?? input).trim();
+  const submitQuery = async (textToSend: string, retryIndex?: number) => {
     if (!textToSend || isProcessing) return;
 
     let convId = conversation?.id || null;
@@ -98,10 +108,22 @@ export default function ChatInterface({
     }
 
     const activeLevel = level;
-    const userMsg: Message = { role: 'user', content: textToSend };
-    setMessages((prev) => [...prev, userMsg]);
-    if (convId) onAddMessage(userMsg, convId);
-    setInput('');
+    let targetUserIndex = retryIndex;
+
+    if (typeof retryIndex === 'number') {
+      setMessages((prev) =>
+        prev.map((m, idx) => (idx === retryIndex ? { ...m, sendFailed: false } : m)),
+      );
+    } else {
+      const userMsg: ChatMessage = { role: 'user', content: textToSend, sendFailed: false };
+      setMessages((prev) => {
+        targetUserIndex = prev.length;
+        return [...prev, userMsg];
+      });
+      if (convId) onAddMessage(userMsg, convId);
+      setInput('');
+    }
+
     setIsProcessing(true);
 
     try {
@@ -126,21 +148,31 @@ export default function ChatInterface({
       }
 
       if (!res.ok) {
-        const isSafetyRefusal = res.status === 403;
-        const msgText = data?.safeAlternative
-          ? `${data.error}\n\n**${data.safeAlternative}**`
-          : data?.error || `Request failed (HTTP ${res.status}). Please try again.`;
-        const errMsg: Message = {
-          role: 'assistant',
-          content: msgText,
-          status: isSafetyRefusal ? 'safety_refusal' : 'error',
-          agentTrace: data?.agentTrace,
-        };
-        setMessages((prev) => [...prev, errMsg]);
+        if (res.status === 403) {
+          const msgText = data?.safeAlternative
+            ? `${data.error}\n\n**${data.safeAlternative}**`
+            : data?.error || 'Request blocked by scope policy.';
+          const refusalMsg: ChatMessage = {
+            role: 'assistant',
+            content: msgText,
+            status: 'safety_refusal',
+            agentTrace: data?.agentTrace,
+          };
+          setMessages((prev) => [...prev, refusalMsg]);
+          return;
+        }
+
+        // Transient or server failure -> mark user message with Failed to send + Retry button
+        setMessages((prev) =>
+          prev.map((m, idx) =>
+            idx === targetUserIndex ? { ...m, sendFailed: true } : m,
+          ),
+        );
+        toast.error(data?.error || `Request failed (HTTP ${res.status}).`);
         return;
       }
 
-      const assistantMsg: Message = {
+      const assistantMsg: ChatMessage = {
         id: data?.assistantMessage?.id,
         role: 'assistant',
         content: data?.assistantMessage?.content || '(no response)',
@@ -152,19 +184,51 @@ export default function ChatInterface({
         unverifiedCitationIds: data?.unverifiedCitationIds || [],
         trustLevel: data?.trustLevel,
         agentTrace: data?.agentTrace || [],
+        feedback: null,
       };
       setMessages((prev) => [...prev, assistantMsg]);
       if (convId) onAddMessage(assistantMsg, convId);
     } catch {
-      const netErr: Message = {
-        role: 'assistant',
-        content: 'Network error while contacting the verification service. Please check your connection and try again.',
-        status: 'error',
-      };
-      setMessages((prev) => [...prev, netErr]);
+      setMessages((prev) =>
+        prev.map((m, idx) =>
+          idx === targetUserIndex ? { ...m, sendFailed: true } : m,
+        ),
+      );
+      toast.error('Failed to send message. Click Retry to resend.');
     } finally {
       setIsProcessing(false);
     }
+  };
+
+  const handleSend = (overrideText?: string) => {
+    const textToSend = (overrideText ?? input).trim();
+    if (!textToSend) return;
+    submitQuery(textToSend);
+  };
+
+  const handleRegenerate = (assistantIndex: number) => {
+    if (isProcessing) return;
+    // Find preceding user message
+    for (let j = assistantIndex - 1; j >= 0; j--) {
+      if (messages[j]?.role === 'user') {
+        const question = messages[j].content;
+        setMessages((prev) => prev.filter((_, idx) => idx !== assistantIndex));
+        submitQuery(question, j);
+        return;
+      }
+    }
+  };
+
+  const toggleFeedback = (index: number, value: 'like' | 'dislike') => {
+    setMessages((prev) =>
+      prev.map((m, idx) => {
+        if (idx !== index) return m;
+        const next = m.feedback === value ? null : value;
+        if (next === 'like') toast.success('Marked as helpful');
+        else if (next === 'dislike') toast('Feedback recorded');
+        return { ...m, feedback: next };
+      }),
+    );
   };
 
   const isEmpty = messages.length === 0 && !isProcessing;
@@ -279,204 +343,246 @@ export default function ChatInterface({
           <div
             ref={scrollAreaRef}
             onScroll={handleScroll}
-            className="flex-1 overflow-y-auto px-4 py-6 sm:px-8"
+            className="flex-1 overflow-y-auto px-4 py-8 sm:px-8"
           >
-            <div className="mx-auto max-w-3xl space-y-6">
+            <div className="mx-auto flex w-full max-w-3xl flex-col gap-8">
               {messages.map((msg, i) => {
+                if (msg.role === 'user') {
+                  return (
+                    <Message key={i} align="end">
+                      <MessageContent className="max-w-[85%] sm:max-w-[75%]">
+                        <Bubble>
+                          <BubbleContent>
+                            <p className="whitespace-pre-wrap">{msg.content}</p>
+                          </BubbleContent>
+                        </Bubble>
+                        {msg.sendFailed && (
+                          <MessageFooter className="gap-2">
+                            <span className="font-normal text-destructive">Failed to send</span>
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              title="Retry"
+                              aria-label="Retry"
+                              onClick={() => submitQuery(msg.content, i)}
+                            >
+                              <RefreshCcwIcon />
+                            </Button>
+                          </MessageFooter>
+                        )}
+                      </MessageContent>
+                    </Message>
+                  );
+                }
+
                 const hasRetracted = Boolean(msg.citations?.some((c) => c.retracted));
-                const hasUnverified = Boolean(msg.unverifiedCitationIds && msg.unverifiedCitationIds.length > 0);
+                const hasUnverified = Boolean(
+                  msg.unverifiedCitationIds && msg.unverifiedCitationIds.length > 0,
+                );
                 const isCaution = msg.trustLevel === 'caution' || hasRetracted || hasUnverified;
                 const isVerified = !isCaution && Boolean(msg.citations && msg.citations.length > 0);
+                const isRefusalOrError =
+                  msg.status === 'safety_refusal' || msg.status === 'error';
 
                 return (
-                  <div
-                    key={i}
-                    className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-                  >
-                    {msg.role === 'user' ? (
-                      <div className="max-w-[85%] rounded-2xl bg-[var(--sb-bg-hover)] px-4 py-2.5 text-sm leading-relaxed text-[var(--sb-text-primary)] sm:max-w-[75%]">
-                        <p className="whitespace-pre-wrap">{msg.content}</p>
-                      </div>
-                    ) : msg.status === 'safety_refusal' || msg.status === 'error' ? (
-                      <div
-                        role="alert"
-                        className={`w-full rounded-2xl border px-5 py-4 ${
+                  <Message key={i}>
+                    <MessageContent className="w-full">
+                      <Bubble
+                        variant={
                           msg.status === 'safety_refusal'
-                            ? 'border-amber-500/40 bg-amber-500/10'
-                            : 'border-red-500/40 bg-red-500/10'
-                        }`}
+                            ? 'warning'
+                            : msg.status === 'error'
+                              ? 'destructive'
+                              : 'muted'
+                        }
+                        className="w-full"
                       >
-                        <div className="mb-2 flex items-center gap-2 text-xs font-semibold">
-                          {msg.status === 'safety_refusal' ? (
+                        <BubbleContent className="px-5 py-4">
+                          {isRefusalOrError ? (
                             <>
-                              <ShieldAlert className="h-4 w-4 text-amber-500" />
-                              <span className="text-amber-500">Safety &amp; Scope Policy</span>
+                              <div className="mb-2 flex items-center gap-2 text-xs font-semibold">
+                                {msg.status === 'safety_refusal' ? (
+                                  <>
+                                    <ShieldAlert className="h-4 w-4 text-amber-500" />
+                                    <span className="text-amber-500">Safety &amp; Scope Policy</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <AlertTriangle className="h-4 w-4 text-red-400" />
+                                    <span className="text-red-400">Request Error</span>
+                                  </>
+                                )}
+                              </div>
+                              <div className="prose-sm max-w-none leading-relaxed">
+                                <Markdown content={msg.content} />
+                              </div>
                             </>
                           ) : (
                             <>
-                              <AlertTriangle className="h-4 w-4 text-red-400" />
-                              <span className="text-red-400">Request Error</span>
-                            </>
-                          )}
-                        </div>
-                        <div className="prose-sm max-w-none leading-relaxed">
-                          <Markdown content={msg.content} />
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="w-full rounded-2xl border border-[var(--sb-border)] bg-[var(--sb-bg-primary)]/70 px-5 py-4">
-                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--sb-border)] pb-2.5">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {isCaution ? (
-                              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-500">
-                                <AlertTriangle className="h-3 w-3" />
-                                Verification Caution
-                              </span>
-                            ) : isVerified ? (
-                              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-500">
-                                <ShieldCheck className="h-3.5 w-3.5" />
-                                Verified Literature • {msg.citations!.length}{' '}
-                                {msg.citations!.length === 1 ? 'Source' : 'Sources'}
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--sb-bg-hover)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--sb-text-secondary)]">
-                                No Peer-Reviewed Match
-                              </span>
-                            )}
+                              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--sb-border)] pb-2.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {isCaution ? (
+                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-500">
+                                      <AlertTriangle className="h-3 w-3" />
+                                      Verification Caution
+                                    </span>
+                                  ) : isVerified ? (
+                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-500">
+                                      <ShieldCheck className="h-3.5 w-3.5" />
+                                      Verified Literature • {msg.citations!.length}{' '}
+                                      {msg.citations!.length === 1 ? 'Source' : 'Sources'}
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--sb-bg-hover)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--sb-text-secondary)]">
+                                      No Peer-Reviewed Match
+                                    </span>
+                                  )}
 
-                            {msg.usedFallbackSynthesis && (
-                              <span className="rounded-full border border-[var(--sb-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--sb-text-secondary)]">
-                                Evidence-Grounded Synthesis
-                              </span>
-                            )}
-                          </div>
+                                  {msg.usedFallbackSynthesis && (
+                                    <span className="rounded-full border border-[var(--sb-border)] px-2 py-0.5 text-[10px] font-medium text-[var(--sb-text-secondary)]">
+                                      Evidence-Grounded Synthesis
+                                    </span>
+                                  )}
+                                </div>
 
-                          <div className="flex items-center gap-2">
-                            {msg.level && (
-                              <span className="text-[11px] font-medium capitalize text-[var(--sb-text-secondary)]">
-                                {msg.level}
-                              </span>
-                            )}
-                            {msg.agentTrace && msg.agentTrace.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setExpandedTraces((prev) => ({ ...prev, [i]: !prev[i] }))
-                                }
-                                className="inline-flex items-center gap-1 rounded-md border border-[var(--sb-border)] px-2 py-0.5 text-[11px] font-medium text-[var(--sb-text-secondary)] hover:bg-[var(--sb-bg-hover)] hover:text-[var(--sb-text-primary)]"
-                              >
-                                <CheckCircle2 className="h-3 w-3 text-emerald-500" />
-                                <span>{msg.agentTrace.length}-Agent Check</span>
-                                <ChevronDown
-                                  className={`h-3 w-3 transition-transform ${
-                                    expandedTraces[i] ? 'rotate-180' : ''
-                                  }`}
-                                />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        {expandedTraces[i] && msg.agentTrace && (
-                          <div className="mb-3 grid grid-cols-1 gap-1.5 rounded-xl border border-[var(--sb-border)] bg-[var(--sb-bg-secondary)] p-3 text-[11px] sm:grid-cols-2">
-                            {msg.agentTrace.map((step) => (
-                              <div key={step.agent} className="flex items-start gap-2">
-                                <span
-                                  className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${
-                                    step.status === 'passed'
-                                      ? 'bg-emerald-500'
-                                      : step.status === 'caution'
-                                        ? 'bg-amber-500'
-                                        : 'bg-red-500'
-                                  }`}
-                                />
-                                <div className="min-w-0">
-                                  <div className="font-semibold text-[var(--sb-text-primary)]">
-                                    {step.label}
-                                  </div>
-                                  <div className="text-[var(--sb-text-secondary)]">{step.detail}</div>
+                                <div className="flex items-center gap-2">
+                                  {msg.level && (
+                                    <span className="text-[11px] font-medium capitalize text-[var(--sb-text-secondary)]">
+                                      {msg.level}
+                                    </span>
+                                  )}
+                                  {msg.agentTrace && msg.agentTrace.length > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setExpandedTraces((prev) => ({ ...prev, [i]: !prev[i] }))
+                                      }
+                                      className="inline-flex items-center gap-1 rounded-md border border-[var(--sb-border)] px-2 py-0.5 text-[11px] font-medium text-[var(--sb-text-secondary)] hover:bg-[var(--sb-bg-hover)] hover:text-[var(--sb-text-primary)]"
+                                    >
+                                      <CheckCircle2 className="h-3 w-3 text-emerald-500" />
+                                      <span>{msg.agentTrace.length}-Agent Check</span>
+                                      <ChevronDown
+                                        className={`h-3 w-3 transition-transform ${
+                                          expandedTraces[i] ? 'rotate-180' : ''
+                                        }`}
+                                      />
+                                    </button>
+                                  )}
                                 </div>
                               </div>
-                            ))}
-                          </div>
-                        )}
 
-                        <div className="prose-sm max-w-none leading-relaxed">
-                          <Markdown content={msg.content} />
-                        </div>
-
-                        {msg.citations && msg.citations.length > 0 && (
-                          <div className="mt-4 space-y-2 border-t border-[var(--sb-border)] pt-3">
-                            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[var(--sb-text-secondary)]">
-                              <span>Trusted Scientific Sources ({msg.citations.length})</span>
-                              <span className="font-normal normal-case">Click to inspect record</span>
-                            </div>
-                            <div className="grid grid-cols-1 gap-2">
-                              {msg.citations.map((cit, idx) => {
-                                const badgeId = cit.pmid
-                                  ? `PMID:${cit.pmid}`
-                                  : cit.doi
-                                    ? `DOI:${cit.doi}`
-                                    : 'Reference';
-                                return (
-                                  <a
-                                    key={cit.pmid || cit.doi || idx}
-                                    href={cit.url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="group block rounded-xl border border-[var(--sb-border)] bg-[var(--sb-bg-secondary)] p-3 text-xs transition-colors hover:border-emerald-500/50"
-                                  >
-                                    <div className="flex items-start justify-between gap-2">
-                                      <div className="font-semibold text-[var(--sb-text-primary)] group-hover:text-emerald-500 transition-colors">
-                                        {cit.title}
+                              {expandedTraces[i] && msg.agentTrace && (
+                                <div className="mb-3 grid grid-cols-1 gap-1.5 rounded-xl border border-[var(--sb-border)] bg-[var(--sb-bg-secondary)] p-3 text-[11px] sm:grid-cols-2">
+                                  {msg.agentTrace.map((step) => (
+                                    <div key={step.agent} className="flex items-start gap-2">
+                                      <span
+                                        className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${
+                                          step.status === 'passed'
+                                            ? 'bg-emerald-500'
+                                            : step.status === 'caution'
+                                              ? 'bg-amber-500'
+                                              : 'bg-red-500'
+                                        }`}
+                                      />
+                                      <div className="min-w-0">
+                                        <div className="font-semibold text-[var(--sb-text-primary)]">
+                                          {step.label}
+                                        </div>
+                                        <div className="text-[var(--sb-text-secondary)]">
+                                          {step.detail}
+                                        </div>
                                       </div>
-                                      <span className="shrink-0 rounded-md bg-[var(--sb-bg-hover)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--sb-text-primary)]">
-                                        {badgeId}
-                                      </span>
                                     </div>
-                                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[var(--sb-text-secondary)]">
-                                      {cit.authors && <span>{cit.authors}</span>}
-                                      {cit.authors && <span>•</span>}
-                                      <span>{cit.journal}</span>
-                                      <span>•</span>
-                                      <span>{cit.year ?? 'n.d.'}</span>
-                                      <span>•</span>
-                                      <span className="rounded bg-[var(--sb-bg-hover)] px-1.5 py-0.5 text-[10px] font-medium uppercase">
-                                        {cit.publicationType === 'primary_research'
-                                          ? 'Primary Study'
-                                          : cit.publicationType === 'review'
-                                            ? 'Review'
-                                            : 'Reference'}
-                                      </span>
-                                      {cit.retracted && (
-                                        <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-red-400">
-                                          Retracted
-                                        </span>
-                                      )}
-                                    </div>
-                                  </a>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        )}
+                                  ))}
+                                </div>
+                              )}
 
-                        {msg.uncertaintyNote && (
-                          <div
-                            className={`mt-3 rounded-xl border-l-2 bg-[var(--sb-bg-secondary)] px-3 py-2 text-[11px] leading-relaxed text-[var(--sb-text-secondary)] ${
-                              isCaution ? 'border-amber-500' : 'border-emerald-500'
-                            }`}
-                          >
-                            <span className="font-semibold text-[var(--sb-text-primary)]">
-                              Verification Note:{' '}
-                            </span>
-                            {msg.uncertaintyNote}
-                          </div>
-                        )}
+                              <div className="prose-sm max-w-none leading-relaxed">
+                                <Markdown content={msg.content} />
+                              </div>
 
-                        <div className="mt-3 flex items-center gap-1 border-t border-[var(--sb-border)] pt-2">
-                          <button
-                            type="button"
+                              {msg.citations && msg.citations.length > 0 && (
+                                <div className="mt-4 space-y-2 border-t border-[var(--sb-border)] pt-3">
+                                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[var(--sb-text-secondary)]">
+                                    <span>Trusted Scientific Sources ({msg.citations.length})</span>
+                                    <span className="font-normal normal-case">
+                                      Click to inspect record
+                                    </span>
+                                  </div>
+                                  <div className="grid grid-cols-1 gap-2">
+                                    {msg.citations.map((cit, idx) => {
+                                      const badgeId = cit.pmid
+                                        ? `PMID:${cit.pmid}`
+                                        : cit.doi
+                                          ? `DOI:${cit.doi}`
+                                          : 'Reference';
+                                      return (
+                                        <a
+                                          key={cit.pmid || cit.doi || idx}
+                                          href={cit.url}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="group block rounded-xl border border-[var(--sb-border)] bg-[var(--sb-bg-secondary)] p-3 text-xs transition-colors hover:border-emerald-500/50"
+                                        >
+                                          <div className="flex items-start justify-between gap-2">
+                                            <div className="font-semibold text-[var(--sb-text-primary)] group-hover:text-emerald-500 transition-colors">
+                                              {cit.title}
+                                            </div>
+                                            <span className="shrink-0 rounded-md bg-[var(--sb-bg-hover)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--sb-text-primary)]">
+                                              {badgeId}
+                                            </span>
+                                          </div>
+                                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[var(--sb-text-secondary)]">
+                                            {cit.authors && <span>{cit.authors}</span>}
+                                            {cit.authors && <span>•</span>}
+                                            <span>{cit.journal}</span>
+                                            <span>•</span>
+                                            <span>{cit.year ?? 'n.d.'}</span>
+                                            <span>•</span>
+                                            <span className="rounded bg-[var(--sb-bg-hover)] px-1.5 py-0.5 text-[10px] font-medium uppercase">
+                                              {cit.publicationType === 'primary_research'
+                                                ? 'Primary Study'
+                                                : cit.publicationType === 'review'
+                                                  ? 'Review'
+                                                  : 'Reference'}
+                                            </span>
+                                            {cit.retracted && (
+                                              <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-red-400">
+                                                Retracted
+                                              </span>
+                                            )}
+                                          </div>
+                                        </a>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+
+                              {msg.uncertaintyNote && (
+                                <div
+                                  className={`mt-3 rounded-xl border-l-2 bg-[var(--sb-bg-secondary)] px-3 py-2 text-[11px] leading-relaxed text-[var(--sb-text-secondary)] ${
+                                    isCaution ? 'border-amber-500' : 'border-emerald-500'
+                                  }`}
+                                >
+                                  <span className="font-semibold text-[var(--sb-text-primary)]">
+                                    Verification Note:{' '}
+                                  </span>
+                                  {msg.uncertaintyNote}
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </BubbleContent>
+                      </Bubble>
+
+                      {!isRefusalOrError && (
+                        <MessageFooter>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Copy"
+                            title="Copy"
                             onClick={async () => {
                               try {
                                 await navigator.clipboard.writeText(formatExportText(msg));
@@ -485,24 +591,55 @@ export default function ChatInterface({
                                 toast.error('Unable to copy to clipboard.');
                               }
                             }}
-                            className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--sb-text-secondary)] hover:bg-[var(--sb-bg-hover)] hover:text-[var(--sb-text-primary)]"
-                            title="Copy with citations"
                           >
-                            <svg
-                              className="h-3.5 w-3.5"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                            >
-                              <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                            </svg>
-                          </button>
-                          <button
-                            type="button"
+                            <CopyIcon />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Like"
+                            title="Like"
+                            onClick={() => toggleFeedback(i, 'like')}
+                            className={
+                              msg.feedback === 'like'
+                                ? 'text-emerald-500 hover:text-emerald-500'
+                                : undefined
+                            }
+                          >
+                            <ThumbsUpIcon />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Dislike"
+                            title="Dislike"
+                            onClick={() => toggleFeedback(i, 'dislike')}
+                            className={
+                              msg.feedback === 'dislike'
+                                ? 'text-amber-500 hover:text-amber-500'
+                                : undefined
+                            }
+                          >
+                            <ThumbsDownIcon />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Regenerate"
+                            title="Regenerate"
+                            onClick={() => handleRegenerate(i)}
+                          >
+                            <RefreshCcwIcon />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Download"
+                            title="Download"
                             onClick={() => {
-                              const blob = new Blob([formatExportText(msg)], { type: 'text/plain' });
+                              const blob = new Blob([formatExportText(msg)], {
+                                type: 'text/plain',
+                              });
                               const url = URL.createObjectURL(blob);
                               const a = document.createElement('a');
                               a.href = url;
@@ -510,13 +647,14 @@ export default function ChatInterface({
                               a.click();
                               URL.revokeObjectURL(url);
                             }}
-                            className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--sb-text-secondary)] hover:bg-[var(--sb-bg-hover)] hover:text-[var(--sb-text-primary)]"
-                            title="Download with citations"
                           >
-                            <Download className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
+                            <Download />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Share"
+                            title="Share"
                             onClick={async () => {
                               const text = formatExportText(msg);
                               try {
@@ -529,29 +667,31 @@ export default function ChatInterface({
                                 // User cancelled share sheet
                               }
                             }}
-                            className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--sb-text-secondary)] hover:bg-[var(--sb-bg-hover)] hover:text-[var(--sb-text-primary)]"
-                            title="Share"
                           >
-                            <Share2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                            <Share2 />
+                          </Button>
+                        </MessageFooter>
+                      )}
+                    </MessageContent>
+                  </Message>
                 );
               })}
 
               {isProcessing && (
-                <div className="flex justify-start">
-                  <div className="flex items-center gap-3 rounded-2xl border border-[var(--sb-border)] bg-[var(--sb-bg-primary)] px-5 py-3.5 text-xs text-[var(--sb-text-secondary)]">
-                    <div className="flex gap-1.5">
-                      <div className="h-2 w-2 animate-bounce rounded-full bg-[var(--sb-accent)]" />
-                      <div className="h-2 w-2 animate-bounce rounded-full bg-[var(--sb-accent)] [animation-delay:0.15s]" />
-                      <div className="h-2 w-2 animate-bounce rounded-full bg-[var(--sb-accent)] [animation-delay:0.3s]" />
-                    </div>
-                    <span>Running 4-agent safety, retrieval &amp; fact-check pipeline...</span>
-                  </div>
-                </div>
+                <Message>
+                  <MessageContent>
+                    <Bubble variant="muted">
+                      <BubbleContent className="flex items-center gap-3 px-5 py-3.5 text-xs text-[var(--sb-text-secondary)]">
+                        <div className="flex gap-1.5">
+                          <div className="h-2 w-2 animate-bounce rounded-full bg-[var(--sb-accent)]" />
+                          <div className="h-2 w-2 animate-bounce rounded-full bg-[var(--sb-accent)] [animation-delay:0.15s]" />
+                          <div className="h-2 w-2 animate-bounce rounded-full bg-[var(--sb-accent)] [animation-delay:0.3s]" />
+                        </div>
+                        <span>Running 4-agent safety, retrieval &amp; fact-check pipeline...</span>
+                      </BubbleContent>
+                    </Bubble>
+                  </MessageContent>
+                </Message>
               )}
               <div ref={bottomRef} />
             </div>

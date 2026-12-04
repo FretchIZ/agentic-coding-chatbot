@@ -16,6 +16,8 @@ export interface Message {
   unverifiedCitationIds?: string[];
   trustLevel?: 'verified' | 'caution' | 'ungrounded';
   agentTrace?: AgentStepTrace[];
+  sendFailed?: boolean;
+  feedback?: 'like' | 'dislike' | null;
 }
 
 export interface Conversation {
