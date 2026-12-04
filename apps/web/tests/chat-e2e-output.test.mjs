@@ -189,16 +189,16 @@ test('E2E Chat Test 4: "what is DNA?" returns clear definition with verified Nat
   assert.ok(result.verifiedCitations?.some((c) => c.pmid === '13054692'));
   assert.equal(result.unverifiedCitationIds?.length, 0);
   assert.equal(result.trustLevel, 'verified');
-  assert.equal(result.agentTrace?.length, 4);
+  assert.equal(result.agentTrace?.length, 15);
 });
 
-test('E2E Chat Test 5: 4-Agent pipeline flags fabricated citations (caution), blocks clinical/reversed biosecurity prompts, and answers CRISPR-Cas9', async () => {
+test('E2E Chat Test 5: 15-Agent pipeline flags fabricated citations (caution), blocks clinical/reversed biosecurity prompts, and answers CRISPR-Cas9', async () => {
   const store = new MemoryBioScholarStore();
   const { user } = await registerUser(store, {
     email: 'agents-e2e@bio.edu',
     password: 'StrongPassword!2026',
   });
-  const conv = await store.createConversation(user.id, '4-Agent Verification');
+  const conv = await store.createConversation(user.id, '15-Agent Verification');
 
   // 1. Reversed biosecurity phrasing blocked
   const revBio = await runAuthenticatedBiologyQA(store, {
@@ -209,7 +209,7 @@ test('E2E Chat Test 5: 4-Agent pipeline flags fabricated citations (caution), bl
   assert.equal(revBio.ok, false);
   assert.equal(revBio.statusCode, 403);
 
-  // 2. Personal clinical diagnosis blocked with educational alternative
+  // 2. Personal clinical diagnosis blocked
   const clinical = await runAuthenticatedBiologyQA(store, {
     userId: user.id,
     conversationId: conv.id,
@@ -241,11 +241,11 @@ test('E2E Chat Test 5: 4-Agent pipeline flags fabricated citations (caution), bl
   assert.equal(cautionRes.ok, true);
   assert.equal(cautionRes.trustLevel, 'caution');
   assert.deepEqual(cautionRes.unverifiedCitationIds, ['PMID:99999999']);
-  assert.equal(cautionRes.agentTrace?.length, 4);
-  assert.equal(cautionRes.agentTrace?.[3].status, 'caution');
+  assert.equal(cautionRes.agentTrace?.length, 15);
+  assert.equal(cautionRes.agentTrace?.[13].status, 'caution');
 });
 
-test('E2E Chat Test 6: NESTEIR_MODEL_URL live SSE token streaming + Bearer auth + post-stream 4-agent verification', async () => {
+test('E2E Chat Test 6: NESTEIR_MODEL_URL live SSE token streaming + Bearer auth + post-stream 15-agent verification', async () => {
   const prevUrl = process.env.NESTEIR_MODEL_URL;
   const prevToken = process.env.NESTEIR_MODEL_TOKEN;
   process.env.NESTEIR_MODEL_URL = 'https://nesteir-gpu.modal.run';
@@ -311,7 +311,8 @@ test('E2E Chat Test 6: NESTEIR_MODEL_URL live SSE token streaming + Bearer auth 
     assert.equal(res.ok, true);
     assert.equal(res.usedFallbackSynthesis, false);
     assert.equal(streamedTokens.length, 3);
-    assert.deepEqual(traceCounts, [1, 2, 3, 4]);
+    assert.equal(traceCounts[traceCounts.length - 1], 15);
+    assert.equal(res.agentTrace?.length, 15);
     assert.equal(res.trustLevel, 'verified');
     assert.equal(res.verifiedCitations?.[0]?.pmid, '15564123');
   } finally {
@@ -322,7 +323,7 @@ test('E2E Chat Test 6: NESTEIR_MODEL_URL live SSE token streaming + Bearer auth 
   }
 });
 
-test('E2E Chat Test 7: Conversational greetings respond instantly with Nesteir overview without Europe PMC abort text', async () => {
+test('E2E Chat Test 7: Conversational greetings respond instantly with Nesteir 15-agent overview without Europe PMC abort text', async () => {
   const store = new MemoryBioScholarStore();
   const { user } = await registerUser(store, {
     email: 'greet-e2e@bio.edu',
@@ -351,7 +352,8 @@ test('E2E Chat Test 7: Conversational greetings respond instantly with Nesteir o
   assert.equal(res.ok, true);
   assert.equal(externalSearchCalled, false);
   assert.equal(res.trustLevel, 'verified');
-  assert.ok(res.assistantMessage?.content.includes('Nesteir — Human Biology Research Assistant'));
+  assert.equal(res.agentTrace?.length, 15);
+  assert.ok(res.assistantMessage?.content.includes('Nesteir — 15-Agent Biology Research & Experiment Assistant'));
   assert.ok(!res.assistantMessage?.content.includes('aborted'));
-  assert.ok(streamed.join('').includes('4-Agent Scientific Verification Pipeline'));
+  assert.ok(streamed.join('').includes('15-Agent Scientific & Experimental Verification Pipeline'));
 });

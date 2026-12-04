@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { BookOpen, Settings } from 'lucide-react';
+import { Settings } from 'lucide-react';
 import { SidebarHeader } from './SidebarHeader';
 import { NewChatButton } from './NewChatButton';
 import { SearchChatsButton } from './SearchChatsButton';
@@ -78,13 +78,6 @@ export function AppSidebar({
       </div>
 
       <div className="space-y-0.5 px-3 pb-2">
-        <NavigationItem
-          icon={BookOpen}
-          label="Explore Demo"
-          href="/sidebar-demo"
-          collapsed={collapsed}
-          onClick={onNavigate}
-        />
         <NavigationItem
           icon={Settings}
           label="Settings"

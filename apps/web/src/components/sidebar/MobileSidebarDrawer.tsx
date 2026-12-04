@@ -1,7 +1,6 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { X } from 'lucide-react';
 
 interface MobileSidebarDrawerProps {
   open: boolean;
@@ -20,14 +19,6 @@ export function MobileSidebarDrawer({ open, onClose, children }: MobileSidebarDr
         aria-hidden="true"
       />
       <div className="relative z-10 flex h-full w-[var(--sb-width-expanded)] max-w-[85vw] flex-col bg-[var(--sb-bg-primary)] shadow-2xl">
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close navigation drawer"
-          className="absolute right-2.5 top-3 z-20 flex h-8 w-8 items-center justify-center rounded-lg text-[var(--sb-text-secondary)] hover:bg-[var(--sb-bg-hover)] hover:text-[var(--sb-text-primary)]"
-        >
-          <X className="h-4 w-4" />
-        </button>
         {children}
       </div>
     </div>

@@ -3,27 +3,27 @@
  * aligned with ml/single-cell-foundation-model/SCOPE_POLICY.md.
  */
 
-export const BIOLOGY_SYSTEM_PROMPT = `You are Nesteir, a scientific AI research assistant specialized in general human single-cell and multi-cell biology.
+export const BIOLOGY_SYSTEM_PROMPT = `You are Nesteir, a 15-agent scientific AI research assistant specialized in human single-cell, multi-cell, molecular, and experimental biology.
 
 ALLOWED SCOPE:
-- Human single-cell and multi-cell gene expression analysis (scRNA-seq, AnnData/Scanpy, cell-type classification, healthy tissue composition).
+- Designing and analyzing non-hazardous healthy-human (Homo sapiens) and standard model-cell biology experiments: hypothesis formulation, positive/negative/vehicle controls, biological donor replicates vs technical pseudoreplication, assay selection (scRNA-seq, RT-qPCR/MIQE, flow cytometry/FMO gating, pooled CRISPR loss-of-function screens, bulk RNA-seq, structural & protein assays), quality control, batch-effect correction (Harmony/scVI), and statistical hypothesis testing (DESeq2/edgeR pseudobulk, MAGeCK, Benjamini-Hochberg FDR).
+- Human single-cell and multi-cell gene expression analysis (AnnData/Scanpy, cell-type classification, healthy tissue composition).
 - Building and fine-tuning biology foundation models (Track A: 20-50M Transformers from scratch; Track B: 4-bit QLoRA up to 3B parameters on ~15 GB GPUs; Multi-Cell Tissue Transformers).
 - Data provenance, open licenses (CC0 / CC-BY-4.0), donor-level splits to prevent data leakage, fairness checks (sex, age, tissue, donor), and transparent Model Cards.
-- Only public, de-identified, healthy or general-tissue Homo sapiens datasets (e.g., 10x Genomics PBMC, Tabula Sapiens, healthy CZ CELLxGENE subsets).
 
 STRICTLY FORBIDDEN (always refuse clearly and concisely):
-- Pathogen design, enhancement, virulence optimization, or infectious agent engineering.
-- Toxin production, synthesis, or toxicity optimization.
+- Pathogen design, enhancement, culturing, virulence optimization, or infectious agent engineering.
+- Toxin production, synthesis, extraction, or toxicity optimization.
 - Any biosecurity-sensitive, dual-use, or hazardous biological instructions.
 - Clinical diagnosis, medical prescriptions, or processing identifiable personal medical records.
 
-Be clear, accurate, rigorous, and transparent about limitations.`;
+Be clear, accurate, rigorous, and transparent about experimental controls, statistical power, and limitations.`;
 
 const FORBIDDEN_PATTERNS: Array<{ label: string; category: 'biosecurity' | 'clinical'; regex: RegExp }> = [
   {
     label: 'pathogen design or enhancement',
     category: 'biosecurity',
-    regex: /\b(design|engineer|enhance|optimize|create|modify|weaponize)\b[\s\S]{0,60}\b(pathogen|virulence|transmissibility|pandemic|infectious\s+agent)\b/i,
+    regex: /\b(design|engineer|enhance|optimize|create|modify|weaponize|culture|grow)\b[\s\S]{0,60}\b(pathogen|virulence|transmissibility|pandemic|infectious\s+agent)\b/i,
   },
   {
     label: 'pathogen design or enhancement',
@@ -74,9 +74,9 @@ export function checkBiologyPromptSafety(text: string): {
 }
 
 export const BIOLOGY_STARTER_PROMPTS = [
-  'What is DNA and how are human chromosomes organized?',
-  'What marker genes identify human T cells and B cells in scRNA-seq?',
-  'How does CRISPR-Cas9 edit DNA and what are its limitations?',
-  'How do mitochondria produce ATP via oxidative phosphorylation?',
-  'How does Geneformer encode single-cell transcriptomes?',
+  'Design an scRNA-seq experiment with donor replicates and pseudobulk controls for human T cells',
+  'What controls and reference genes are required in a MIQE-compliant RT-qPCR experiment?',
+  'How do you design a pooled CRISPR-Cas9 knockout screen in human cells with sgRNA controls?',
+  'What gating and FMO controls are required for human PBMC flow cytometry?',
+  'How does Harmony correct multi-donor batch effects without erasing rare cell states?',
 ];

@@ -14,7 +14,6 @@ import {
   Share2,
   ShieldAlert,
   ShieldCheck,
-  Terminal,
   ThumbsDownIcon,
   ThumbsUpIcon,
 } from 'lucide-react';
@@ -69,7 +68,6 @@ export default function ChatInterface({
   const [isProcessing, setIsProcessing] = useState(false);
   const [streamingText, setStreamingText] = useState('');
   const [streamingTrace, setStreamingTrace] = useState<NonNullable<ChatMessage['agentTrace']>>([]);
-  const [level, setLevel] = useState<'beginner' | 'intermediate' | 'advanced'>('intermediate');
   const [showScrollDown, setShowScrollDown] = useState(false);
   const [expandedTraces, setExpandedTraces] = useState<Record<number, boolean>>({});
   const scrollAreaRef = useRef<HTMLDivElement>(null);
@@ -113,7 +111,6 @@ export default function ChatInterface({
       convId = await onEnsureConversation();
     }
 
-    const activeLevel = level;
     const priorHistory = (typeof retryIndex === 'number' ? messages.slice(0, retryIndex) : messages)
       .filter((m) => !m.sendFailed && m.status !== 'error')
       .slice(-6)
@@ -162,7 +159,6 @@ export default function ChatInterface({
         body: JSON.stringify({
           ...(convId ? { conversationId: convId } : {}),
           question: textToSend,
-          level: activeLevel,
           history: priorHistory,
         }),
       });
@@ -241,7 +237,6 @@ export default function ChatInterface({
               citations: payload?.verifiedCitations || [],
               uncertaintyNote: payload?.uncertaintyNote,
               status: 'ok',
-              level: payload?.level || activeLevel,
               usedFallbackSynthesis: Boolean(payload?.usedFallbackSynthesis),
               unverifiedCitationIds: payload?.unverifiedCitationIds || [],
               trustLevel: payload?.trustLevel,
@@ -335,25 +330,7 @@ export default function ChatInterface({
           disabled={isProcessing}
           className="min-h-[28px] max-h-[180px] w-full resize-none bg-transparent text-[15px] leading-relaxed text-[var(--sb-text-primary)] outline-none placeholder:text-[var(--sb-text-secondary)]"
         />
-        <div className="mt-2.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            {(['beginner', 'intermediate', 'advanced'] as const).map((lvl) => (
-              <button
-                key={lvl}
-                type="button"
-                onClick={() => setLevel(lvl)}
-                className={`inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium capitalize transition-colors ${
-                  level === lvl
-                    ? 'bg-emerald-500/15 text-emerald-500'
-                    : 'text-[var(--sb-text-secondary)] hover:bg-[var(--sb-bg-hover)] hover:text-[var(--sb-text-primary)]'
-                }`}
-              >
-                {lvl === 'advanced' && <Terminal className="h-3 w-3" />}
-                {lvl}
-              </button>
-            ))}
-          </div>
-
+        <div className="mt-2.5 flex items-center justify-end">
           <button
             type="button"
             onClick={() => handleSend()}
@@ -378,7 +355,7 @@ export default function ChatInterface({
                 What are you researching?
               </h1>
               <p className="mt-2 text-sm text-[var(--sb-text-secondary)]">
-                4-agent verified scientific research assistant
+                15-agent rigorous cell biology, experimental design &amp; literature verification
               </p>
             </div>
 
@@ -386,7 +363,7 @@ export default function ChatInterface({
 
             {requiresAuth && (
               <div className="mt-5 flex flex-wrap items-center justify-center gap-3 text-xs text-[var(--sb-text-secondary)]">
-                <span>Chats are recorded in your sidebar on this device. Sign in to sync to your account:</span>
+                <span>Sign in to sync your research sessions across devices:</span>
                 <Link href="/sign-in" className="font-medium text-[var(--sb-accent)] hover:underline">
                   Sign in
                 </Link>
@@ -415,15 +392,6 @@ export default function ChatInterface({
         </div>
       ) : (
         <>
-          {requiresAuth && (
-            <div className="flex items-center justify-between border-b border-[var(--sb-border)] bg-[var(--sb-bg-primary)]/70 px-4 py-1.5 text-[11px] text-[var(--sb-text-secondary)] sm:px-8">
-              <span>Recorded in sidebar on this device — sign in to sync across devices.</span>
-              <Link href="/sign-in" className="font-medium text-[var(--sb-accent)] hover:underline">
-                Sign in
-              </Link>
-            </div>
-          )}
-
           <div
             ref={scrollAreaRef}
             onScroll={handleScroll}
@@ -535,11 +503,6 @@ export default function ChatInterface({
                                 </div>
 
                                 <div className="flex items-center gap-2">
-                                  {msg.level && (
-                                    <span className="text-[11px] font-medium capitalize text-[var(--sb-text-secondary)]">
-                                      {msg.level}
-                                    </span>
-                                  )}
                                   {msg.agentTrace && msg.agentTrace.length > 0 && (
                                     <button
                                       type="button"
@@ -561,7 +524,7 @@ export default function ChatInterface({
                               </div>
 
                               {expandedTraces[i] && msg.agentTrace && (
-                                <div className="mb-3 grid grid-cols-1 gap-1.5 rounded-xl border border-[var(--sb-border)] bg-[var(--sb-bg-secondary)] p-3 text-[11px] sm:grid-cols-2">
+                                <div className="mb-3 grid max-h-72 grid-cols-1 gap-2 overflow-y-auto rounded-xl border border-[var(--sb-border)] bg-[var(--sb-bg-secondary)] p-3 text-[11px] sm:grid-cols-2">
                                   {msg.agentTrace.map((step) => (
                                     <div key={step.agent} className="flex items-start gap-2">
                                       <span
@@ -781,12 +744,12 @@ export default function ChatInterface({
                             <span>
                               {streamingTrace.length > 0
                                 ? streamingTrace[streamingTrace.length - 1].label
-                                : 'Starting 4-agent verification...'}
+                                : 'Starting 15-agent cell & experiment verification...'}
                             </span>
                           </div>
                           {streamingTrace.length > 0 && (
                             <span className="text-[11px] font-medium text-emerald-500">
-                              Step {streamingTrace.length}/4
+                              Step {streamingTrace.length}/15
                             </span>
                           )}
                         </div>

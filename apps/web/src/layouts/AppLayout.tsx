@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { useSidebar } from '@/hooks/useSidebar';
+import ThemeToggle from '@/components/theme-toggle';
 import {
   AppSidebar,
   MobileSidebarDrawer,
@@ -41,7 +42,7 @@ export function AppLayout({
     useSidebar(false);
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-[var(--sb-bg-main)] text-[var(--sb-text-primary)]">
+    <div className="flex h-dvh w-full overflow-hidden bg-[var(--sb-bg-main)] text-[var(--sb-text-primary)]">
       {/* Desktop & Tablet persistent sidebar */}
       <div className="hidden h-full md:flex">
         <AppSidebar
@@ -79,10 +80,18 @@ export function AppLayout({
       </MobileSidebarDrawer>
 
       {/* Main flexible content area */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-[var(--sb-border)] bg-[var(--sb-bg-primary)] px-3 md:hidden">
-          <SidebarToggle collapsed={!mobileOpen} onToggle={openMobile} />
-          <span className="text-sm font-semibold tracking-tight">{brandName}</span>
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        <div className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--sb-border)] bg-[var(--sb-bg-primary)] px-3 md:hidden">
+          <div className="flex items-center gap-2">
+            <SidebarToggle collapsed={!mobileOpen} onToggle={openMobile} />
+            <span className="text-sm font-semibold tracking-tight">{brandName}</span>
+          </div>
+          <ThemeToggle />
+        </div>
+        <div className="pointer-events-none absolute right-4 top-3 z-30 hidden md:block">
+          <div className="pointer-events-auto">
+            <ThemeToggle />
+          </div>
         </div>
         <main className="min-h-0 flex-1 overflow-hidden">{children}</main>
       </div>
