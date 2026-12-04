@@ -13,7 +13,10 @@ import assert from 'node:assert/strict';
 
 import { MemoryBioScholarStore } from '../src/lib/bioscholar-store.ts';
 import { authenticateToken, registerUser } from '../src/lib/bioscholar-auth.ts';
-import { runAuthenticatedBiologyQA } from '../src/lib/bioscholar-workflow.ts';
+import {
+  runAuthenticatedBiologyQA,
+  streamNesteirModelTokens,
+} from '../src/lib/bioscholar-workflow.ts';
 import { retrieveBiologyPassages } from '../src/lib/biology-rag.ts';
 
 function printChatTranscript(label, question, result) {
@@ -241,5 +244,83 @@ test('E2E Chat Test 5: 4-Agent pipeline flags fabricated citations (caution), bl
   assert.equal(cautionRes.agentTrace?.length, 4);
   assert.equal(cautionRes.agentTrace?.[3].status, 'caution');
 });
+
+test('E2E Chat Test 6: NESTEIR_MODEL_URL live SSE token streaming + Bearer auth + post-stream 4-agent verification', async () => {
+  const prevUrl = process.env.NESTEIR_MODEL_URL;
+  const prevToken = process.env.NESTEIR_MODEL_TOKEN;
+  process.env.NESTEIR_MODEL_URL = 'https://nesteir-gpu.modal.run';
+  process.env.NESTEIR_MODEL_TOKEN = 'test-bearer-secret';
+
+  try {
+    const encoder = new TextEncoder();
+    const streamedTokens = [];
+
+    const mockFetch = async (url, init) => {
+      assert.equal(url, 'https://nesteir-gpu.modal.run/api/generate');
+      assert.equal(init.headers.Authorization, 'Bearer test-bearer-secret');
+      const body = JSON.parse(init.body);
+      assert.equal(body.stream, true);
+
+      const sseChunks = [
+        'data: {"token":"Mitochondria generate "}\n\n',
+        'data: {"token":"ATP via oxidative phosphorylation "}\n\n',
+        'data: {"token":"(PMID:15564123)."}\n\n',
+        'data: [DONE]\n\n',
+      ];
+      const stream = new ReadableStream({
+        start(controller) {
+          for (const c of sseChunks) controller.enqueue(encoder.encode(c));
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream; charset=utf-8' },
+      });
+    };
+
+    const store = new MemoryBioScholarStore();
+    const { user } = await registerUser(store, {
+      email: 'stream-e2e@bio.edu',
+      password: 'StrongPassword!2026',
+    });
+    const conv = await store.createConversation(user.id, 'Streaming Test');
+    const traceCounts = [];
+
+    const res = await runAuthenticatedBiologyQA(
+      store,
+      {
+        userId: user.id,
+        conversationId: conv.id,
+        question: 'How do mitochondria produce ATP?',
+        level: 'intermediate',
+      },
+      {
+        searchLiterature: async (q) => ({
+          papers: retrieveBiologyPassages(q, undefined, 2).map((p) => ({
+            ...p.chunk,
+            abstractText: p.chunk.text,
+          })),
+        }),
+        streamLLM: (msgs, cb) => streamNesteirModelTokens(msgs, cb, mockFetch),
+        onTrace: (t) => traceCounts.push(t.length),
+        onToken: (delta) => streamedTokens.push(delta),
+      },
+    );
+
+    assert.equal(res.ok, true);
+    assert.equal(res.usedFallbackSynthesis, false);
+    assert.equal(streamedTokens.length, 3);
+    assert.deepEqual(traceCounts, [1, 2, 3, 4]);
+    assert.equal(res.trustLevel, 'verified');
+    assert.equal(res.verifiedCitations?.[0]?.pmid, '15564123');
+  } finally {
+    if (prevUrl === undefined) delete process.env.NESTEIR_MODEL_URL;
+    else process.env.NESTEIR_MODEL_URL = prevUrl;
+    if (prevToken === undefined) delete process.env.NESTEIR_MODEL_TOKEN;
+    else process.env.NESTEIR_MODEL_TOKEN = prevToken;
+  }
+});
+
 
 

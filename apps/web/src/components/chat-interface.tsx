@@ -67,6 +67,8 @@ export default function ChatInterface({
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [streamingText, setStreamingText] = useState('');
+  const [streamingTrace, setStreamingTrace] = useState<NonNullable<ChatMessage['agentTrace']>>([]);
   const [level, setLevel] = useState<'beginner' | 'intermediate' | 'advanced'>('intermediate');
   const [showScrollDown, setShowScrollDown] = useState(false);
   const [expandedTraces, setExpandedTraces] = useState<Record<number, boolean>>({});
@@ -81,7 +83,7 @@ export default function ChatInterface({
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isProcessing]);
+  }, [messages, isProcessing, streamingText]);
 
   useEffect(() => {
     if (textareaRef.current) {
@@ -139,6 +141,8 @@ export default function ChatInterface({
     }
 
     setIsProcessing(true);
+    setStreamingText('');
+    setStreamingTrace([]);
 
     const markUserSendFailed = () => {
       setMessages((prev) =>
@@ -154,7 +158,7 @@ export default function ChatInterface({
     };
 
     try {
-      const res = await fetch('/api/bioscholar/ask', {
+      const res = await fetch('/api/bioscholar/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -165,58 +169,108 @@ export default function ChatInterface({
         }),
       });
 
-      let data: any = null;
-      const contentType = res.headers.get('content-type') || '';
-      if (contentType.includes('application/json')) {
+      if (!res.ok || !res.body) {
+        let errPayload: any = null;
         try {
-          data = await res.json();
+          errPayload = await res.json();
         } catch {
-          data = null;
+          errPayload = null;
         }
-      }
-
-      if (!res.ok) {
-        if (res.status === 403) {
-          const msgText = data?.safeAlternative
-            ? `${data.error}\n\n**${data.safeAlternative}**`
-            : data?.error || 'Request blocked by scope policy.';
-          const refusalMsg: ChatMessage = {
-            role: 'assistant',
-            content: msgText,
-            status: 'safety_refusal',
-            agentTrace: data?.agentTrace,
-          };
-          setMessages((prev) => [...prev, refusalMsg]);
-          if (convId) onAddMessage(refusalMsg, convId);
-          return;
-        }
-
         markUserSendFailed();
-        toast.error(data?.error || `Request failed (HTTP ${res.status}).`);
+        toast.error(errPayload?.error || `Request failed (HTTP ${res.status}).`);
         return;
       }
 
-      const assistantMsg: ChatMessage = {
-        id: data?.assistantMessage?.id,
-        role: 'assistant',
-        content: data?.assistantMessage?.content || '(no response)',
-        citations: data?.verifiedCitations || [],
-        uncertaintyNote: data?.uncertaintyNote,
-        status: 'ok',
-        level: data?.level || activeLevel,
-        usedFallbackSynthesis: Boolean(data?.usedFallbackSynthesis),
-        unverifiedCitationIds: data?.unverifiedCitationIds || [],
-        trustLevel: data?.trustLevel,
-        agentTrace: data?.agentTrace || [],
-        feedback: null,
-      };
-      setMessages((prev) => [...prev, assistantMsg]);
-      if (convId) onAddMessage(assistantMsg, convId);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let currentEvent = 'message';
+      let accumulated = '';
+      let completed = false;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line) {
+            currentEvent = 'message';
+            continue;
+          }
+          if (line.startsWith('event:')) {
+            currentEvent = line.slice(6).trim();
+            continue;
+          }
+          if (!line.startsWith('data:')) continue;
+
+          const jsonStr = line.slice(5).trim();
+          if (!jsonStr) continue;
+          let payload: any;
+          try {
+            payload = JSON.parse(jsonStr);
+          } catch {
+            continue;
+          }
+
+          if (currentEvent === 'trace' && Array.isArray(payload?.agentTrace)) {
+            setStreamingTrace(payload.agentTrace);
+          } else if (currentEvent === 'token' && typeof payload?.token === 'string') {
+            accumulated += payload.token;
+            setStreamingText(accumulated);
+          } else if (currentEvent === 'refusal') {
+            completed = true;
+            const msgText = payload?.safeAlternative
+              ? `${payload.error}\n\n**${payload.safeAlternative}**`
+              : payload?.error || 'Request blocked by scope policy.';
+            const refusalMsg: ChatMessage = {
+              role: 'assistant',
+              content: msgText,
+              status: 'safety_refusal',
+              agentTrace: payload?.agentTrace,
+            };
+            setMessages((prev) => [...prev, refusalMsg]);
+            if (convId) onAddMessage(refusalMsg, convId);
+          } else if (currentEvent === 'done') {
+            completed = true;
+            const assistantMsg: ChatMessage = {
+              id: payload?.assistantMessage?.id,
+              role: 'assistant',
+              content: payload?.assistantMessage?.content || accumulated || '(no response)',
+              citations: payload?.verifiedCitations || [],
+              uncertaintyNote: payload?.uncertaintyNote,
+              status: 'ok',
+              level: payload?.level || activeLevel,
+              usedFallbackSynthesis: Boolean(payload?.usedFallbackSynthesis),
+              unverifiedCitationIds: payload?.unverifiedCitationIds || [],
+              trustLevel: payload?.trustLevel,
+              agentTrace: payload?.agentTrace || [],
+              feedback: null,
+            };
+            setMessages((prev) => [...prev, assistantMsg]);
+            if (convId) onAddMessage(assistantMsg, convId);
+          } else if (currentEvent === 'error') {
+            completed = true;
+            markUserSendFailed();
+            toast.error(payload?.error || 'Streaming failed. Click Retry to resend.');
+          }
+        }
+      }
+
+      if (!completed) {
+        markUserSendFailed();
+        toast.error('Stream ended unexpectedly. Click Retry to resend.');
+      }
     } catch {
       markUserSendFailed();
       toast.error('Failed to send message. Click Retry to resend.');
     } finally {
       setIsProcessing(false);
+      setStreamingText('');
+      setStreamingTrace([]);
     }
   };
 
@@ -711,15 +765,37 @@ export default function ChatInterface({
 
               {isProcessing && (
                 <Message>
-                  <MessageContent>
-                    <Bubble variant="muted">
-                      <BubbleContent className="flex items-center gap-3 px-5 py-3.5 text-xs text-[var(--sb-text-secondary)]">
-                        <div className="flex gap-1.5">
-                          <div className="h-2 w-2 animate-bounce rounded-full bg-[var(--sb-accent)]" />
-                          <div className="h-2 w-2 animate-bounce rounded-full bg-[var(--sb-accent)] [animation-delay:0.15s]" />
-                          <div className="h-2 w-2 animate-bounce rounded-full bg-[var(--sb-accent)] [animation-delay:0.3s]" />
+                  <MessageContent className="w-full">
+                    <Bubble variant="muted" className="w-full">
+                      <BubbleContent className="px-5 py-4">
+                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--sb-border)] pb-2">
+                          <div className="flex items-center gap-2 text-xs text-[var(--sb-text-secondary)]">
+                            <div className="flex gap-1">
+                              <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--sb-accent)]" />
+                              <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--sb-accent)] [animation-delay:0.15s]" />
+                              <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--sb-accent)] [animation-delay:0.3s]" />
+                            </div>
+                            <span>
+                              {streamingTrace.length > 0
+                                ? streamingTrace[streamingTrace.length - 1].label
+                                : 'Starting 4-agent verification...'}
+                            </span>
+                          </div>
+                          {streamingTrace.length > 0 && (
+                            <span className="text-[11px] font-medium text-emerald-500">
+                              Step {streamingTrace.length}/4
+                            </span>
+                          )}
                         </div>
-                        <span>Running 4-agent safety, retrieval &amp; fact-check pipeline...</span>
+                        {streamingText ? (
+                          <div className="prose-sm max-w-none leading-relaxed">
+                            <Markdown content={streamingText} />
+                          </div>
+                        ) : (
+                          <p className="text-xs text-[var(--sb-text-secondary)]">
+                            Retrieving peer-reviewed literature &amp; streaming verified output...
+                          </p>
+                        )}
                       </BubbleContent>
                     </Bubble>
                   </MessageContent>

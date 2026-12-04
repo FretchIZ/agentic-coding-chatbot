@@ -55,27 +55,121 @@ export type LLMCompleteFn = (
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
 ) => Promise<string>;
 
+export type LLMStreamFn = (
+  messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
+  onToken: (delta: string) => void,
+) => Promise<string>;
+
+function buildModelRequestConfig(): { endpoint: string; headers: Record<string, string> } {
+  const rawUrl = (process.env.NESTEIR_MODEL_URL || '').trim();
+  if (!rawUrl) {
+    throw new Error('SELF_HOSTED_MODEL_NOT_CONFIGURED');
+  }
+  const trimmed = rawUrl.replace(/\/$/, '');
+  const endpoint =
+    trimmed.endsWith('/api/generate') || trimmed.endsWith('/v1/chat/completions')
+      ? trimmed
+      : `${trimmed}/api/generate`;
+
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const token = (process.env.NESTEIR_MODEL_TOKEN || '').trim();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return { endpoint, headers };
+}
+
+export async function streamNesteirModelTokens(
+  messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
+  onToken: (delta: string) => void,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string> {
+  const { endpoint, headers } = buildModelRequestConfig();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30_000);
+
+  try {
+    const res = await fetchImpl(endpoint, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ messages, stream: true }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      throw new Error(`NESTEIR_MODEL_HTTP_${res.status}`);
+    }
+
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('text/event-stream') || !res.body) {
+      const data = await res.json();
+      const full = String(
+        data?.content || data?.response || data?.choices?.[0]?.message?.content || '',
+      ).trim();
+      if (full) onToken(full);
+      return full;
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let assembled = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line.startsWith('data:')) continue;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === '[DONE]') continue;
+        try {
+          const parsed = JSON.parse(payload);
+          const delta =
+            typeof parsed?.token === 'string'
+              ? parsed.token
+              : typeof parsed?.choices?.[0]?.delta?.content === 'string'
+                ? parsed.choices[0].delta.content
+                : '';
+          if (delta) {
+            assembled += delta;
+            onToken(delta);
+          }
+        } catch {
+          // Ignore malformed keepalive comments
+        }
+      }
+    }
+
+    return assembled.trim();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function defaultNesteirModelComplete(
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
 ): Promise<string> {
-  const modelUrl = process.env.NESTEIR_MODEL_URL;
-  if (!modelUrl) {
-    throw new Error('SELF_HOSTED_MODEL_NOT_CONFIGURED');
-  }
+  const { endpoint, headers } = buildModelRequestConfig();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20_000);
   try {
-    const res = await fetch(`${modelUrl.replace(/\/$/, '')}/api/generate`, {
+    const res = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages }),
+      headers,
+      body: JSON.stringify({ messages, stream: false }),
       signal: controller.signal,
     });
     if (!res.ok) {
       throw new Error(`NESTEIR_MODEL_HTTP_${res.status}`);
     }
     const data = await res.json();
-    return String(data?.content || data?.response || '').trim();
+    return String(
+      data?.content || data?.response || data?.choices?.[0]?.message?.content || '',
+    ).trim();
   } finally {
     clearTimeout(timer);
   }
@@ -217,6 +311,9 @@ export async function runAuthenticatedBiologyQA(
   deps?: {
     searchLiterature?: (q: string) => Promise<{ papers: RetrievedPaper[]; retrievalError?: string }>;
     completeLLM?: LLMCompleteFn;
+    streamLLM?: LLMStreamFn;
+    onTrace?: (trace: AgentStepTrace[]) => void;
+    onToken?: (delta: string) => void;
   },
 ): Promise<AskBiologyResult> {
   const question = (input.question || '').trim();
@@ -244,6 +341,7 @@ export async function runAuthenticatedBiologyQA(
       status: 'blocked',
       detail: safety.reason || 'Blocked by scope policy.',
     });
+    deps?.onTrace?.([...agentTrace]);
     return {
       ok: false,
       statusCode: 403,
@@ -261,6 +359,7 @@ export async function runAuthenticatedBiologyQA(
     status: 'passed',
     detail: 'Healthy-human biology research scope verified.',
   });
+  deps?.onTrace?.([...agentTrace]);
 
   const level = input.level ?? 'intermediate';
   const priorTurns = conversation.messages.slice(-8).map((m) => ({
@@ -325,8 +424,9 @@ export async function runAuthenticatedBiologyQA(
           ? `No records retrieved (${retrievalError}).`
           : 'No matching peer-reviewed records found.',
   });
+  deps?.onTrace?.([...agentTrace]);
 
-  // AGENT 3: Evidence-Grounded Synthesizer
+  // AGENT 3: Evidence-Grounded Synthesizer (live token streaming when onToken callback is provided)
   const llmMessages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
     {
       role: 'system',
@@ -339,15 +439,40 @@ export async function runAuthenticatedBiologyQA(
     },
   ];
 
-  const llm = deps?.completeLLM ?? defaultNesteirModelComplete;
   let answerText = '';
   let usedFallbackSynthesis = false;
+  let emittedDuringTry = false;
+
   try {
-    answerText = await llm(llmMessages);
+    if (deps?.onToken && (deps?.streamLLM || !deps?.completeLLM)) {
+      const streamer = deps.streamLLM ?? ((msgs, cb) => streamNesteirModelTokens(msgs, cb));
+      answerText = await streamer(llmMessages, (delta) => {
+        emittedDuringTry = true;
+        deps.onToken!(delta);
+      });
+    } else {
+      const llm = deps?.completeLLM ?? defaultNesteirModelComplete;
+      answerText = await llm(llmMessages);
+      if (answerText && deps?.onToken) {
+        emittedDuringTry = true;
+        deps.onToken(answerText);
+      }
+    }
     if (!answerText) throw new Error('EMPTY_LLM_RESPONSE');
   } catch {
     usedFallbackSynthesis = true;
     answerText = buildEvidenceGroundedFallback(question, papers, level, retrievalError);
+    if (deps?.onToken && !emittedDuringTry) {
+      const chunks = answerText.match(/\S+\s*|\n+/g) || [answerText];
+      let batch = '';
+      for (let i = 0; i < chunks.length; i++) {
+        batch += chunks[i];
+        if (i % 5 === 4 || i === chunks.length - 1) {
+          deps.onToken(batch);
+          batch = '';
+        }
+      }
+    }
   }
 
   agentTrace.push({
@@ -356,8 +481,9 @@ export async function runAuthenticatedBiologyQA(
     status: 'passed',
     detail: usedFallbackSynthesis
       ? `Synthesized directly from retrieved passages (${level} depth).`
-      : `Generated grounded response via Nesteir model (${level} depth).`,
+      : `Streamed grounded response via Nesteir model (${level} depth).`,
   });
+  deps?.onTrace?.([...agentTrace]);
 
   // AGENT 4: Fact-Check & Trust Verifier
   const verification = verifyCitations(answerText, papers);
@@ -379,6 +505,7 @@ export async function runAuthenticatedBiologyQA(
           ? `Flagged ${verification.unverifiedIds.length} unverified ID(s)${verification.hasRetractedSource ? ' and retracted source' : ''}.`
           : 'No verified citations matched; uncertainty disclosed.',
   });
+  deps?.onTrace?.([...agentTrace]);
 
   // Persist messages strictly to authenticated user's conversation
   const userMessage = await store.appendMessageForUser(input.conversationId, input.userId, {

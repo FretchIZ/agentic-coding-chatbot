@@ -64,3 +64,29 @@ python3 step7_evaluate.py
 python3 step8_safety_gateway.py
 python3 review_cli.py
 ```
+
+## Cloud GPU Live Token Streaming Deployment (`NESTEIR_MODEL_URL`)
+
+Deploy [`cloud_inference_server.py`](./cloud_inference_server.py) to serve both the calibrated PyTorch `SingleCellClassifier` (`checkpoints/best_classifier.pt`) and an optional 4-bit QLoRA language model (`HF_BASE_MODEL` + `HF_LORA_ADAPTER`) over Server-Sent Events (`/api/generate` and `/v1/chat/completions`):
+
+### Option A — Serverless T4 GPU on Modal (Recommended)
+```bash
+pip install modal && modal setup
+# Optional: create a Modal secret with NESTEIR_MODEL_TOKEN (and HF_BASE_MODEL / HF_LORA_ADAPTER)
+modal deploy ml/single-cell-foundation-model/modal_deploy.py
+```
+
+### Option B — Hugging Face Docker Space or Cloud Run (Port `7860`)
+Build or push [`Dockerfile`](./Dockerfile) (trains and verifies `checkpoints/best_classifier.pt` at image build time and launches `uvicorn cloud_inference_server:app --host 0.0.0.0 --port 7860`):
+```bash
+docker build -t nesteir-inference ml/single-cell-foundation-model
+docker run -p 7860:7860 -e NESTEIR_MODEL_TOKEN="$NESTEIR_MODEL_TOKEN" nesteir-inference
+```
+
+### Wire into Vercel (`apps/web`)
+In **Vercel → Project Settings → Environment Variables**, set:
+- `NESTEIR_MODEL_URL`: Base URL of your deployed endpoint (e.g., `https://<workspace>--nesteir-bio-inference-fastapi-app.modal.run` or `https://<org>-<space>.hf.space`)
+- `NESTEIR_MODEL_TOKEN` *(optional)*: Shared Bearer token enforced by `cloud_inference_server.py`
+
+Once configured, `/api/bioscholar/stream` automatically streams tokens live into `/chat` while running the 4-Agent Scientific Verification Pipeline (`Safety & Scope` → `Hybrid Literature` → `Evidence Synthesizer` → `Fact-Check & Trust`).
+
