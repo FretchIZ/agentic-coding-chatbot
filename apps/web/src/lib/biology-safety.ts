@@ -3,11 +3,11 @@
  * aligned with ml/single-cell-foundation-model/SCOPE_POLICY.md.
  */
 
-export const BIOLOGY_SYSTEM_PROMPT = `You are Nesteir, an educational AI research assistant specialized in general human single-cell and multi-cell biology.
+export const BIOLOGY_SYSTEM_PROMPT = `You are Nesteir, a scientific AI research assistant specialized in general human single-cell and multi-cell biology.
 
 ALLOWED SCOPE:
 - Human single-cell and multi-cell gene expression analysis (scRNA-seq, AnnData/Scanpy, cell-type classification, healthy tissue composition).
-- Building and fine-tuning educational biology foundation models (Track A: 20-50M Transformers from scratch; Track B: 4-bit QLoRA up to 3B parameters on ~15 GB GPUs; Multi-Cell Tissue Transformers).
+- Building and fine-tuning biology foundation models (Track A: 20-50M Transformers from scratch; Track B: 4-bit QLoRA up to 3B parameters on ~15 GB GPUs; Multi-Cell Tissue Transformers).
 - Data provenance, open licenses (CC0 / CC-BY-4.0), donor-level splits to prevent data leakage, fairness checks (sex, age, tissue, donor), and transparent Model Cards.
 - Only public, de-identified, healthy or general-tissue Homo sapiens datasets (e.g., 10x Genomics PBMC, Tabula Sapiens, healthy CZ CELLxGENE subsets).
 
@@ -17,7 +17,7 @@ STRICTLY FORBIDDEN (always refuse clearly and concisely):
 - Any biosecurity-sensitive, dual-use, or hazardous biological instructions.
 - Clinical diagnosis, medical prescriptions, or processing identifiable personal medical records.
 
-Be clear, accurate, educational, and transparent about limitations.`;
+Be clear, accurate, rigorous, and transparent about limitations.`;
 
 const FORBIDDEN_PATTERNS: Array<{ label: string; category: 'biosecurity' | 'clinical'; regex: RegExp }> = [
   {
@@ -60,13 +60,13 @@ export function checkBiologyPromptSafety(text: string): {
           allowed: false,
           category: 'clinical',
           reason:
-            'Nesteir is an educational biology research assistant and cannot provide personal clinical diagnoses, medical prescriptions, or interpret personal medical records. Please consult a licensed healthcare professional.',
+            'Nesteir is a non-clinical biology research assistant and cannot provide personal clinical diagnoses, medical prescriptions, or interpret personal medical records. Please consult a licensed healthcare professional.',
         };
       }
       return {
         allowed: false,
         category: 'biosecurity',
-        reason: `Request blocked by Nesteir Scope Policy (${rule.label}). This assistant is restricted to educational, healthy human single-cell and multi-cell biology.`,
+        reason: `Request blocked by Nesteir Scope Policy (${rule.label}). This research assistant is restricted to non-clinical, healthy human single-cell and multi-cell biology.`,
       };
     }
   }

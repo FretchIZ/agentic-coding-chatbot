@@ -125,7 +125,7 @@ PLAYGROUND_HTML = """<!doctype html>
 </head>
 <body>
   <h1>Human Single-Cell Biology Foundation Model</h1>
-  <span class="badge">Educational • Healthy Human Data Only • 5-Layer Safety Gateway</span>
+  <span class="badge">Research Assistant • Healthy Human Data Only • 5-Layer Safety Gateway</span>
   <div class="grid">
     <div class="card">
       <h3>Run Safe Cell-Type Classification</h3>

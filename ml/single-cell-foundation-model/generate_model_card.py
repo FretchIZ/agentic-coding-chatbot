@@ -58,7 +58,7 @@ def render_model_card(
 - **Dataset Attribution:** {dataset_attribution}
 
 ## 2. Intended & Out-of-Scope Uses
-- **Intended Use:** Educational cell-type classification and gene expression pattern analysis on public, de-identified healthy human single-cell RNA-seq data.
+- **Intended Use:** Non-clinical scientific research cell-type classification and gene expression pattern analysis on public, de-identified healthy human single-cell RNA-seq data.
 - **Strictly Prohibited:** Clinical diagnosis, identifiable patient records, pathogen design or enhancement, toxin production, or any biosecurity-sensitive task (see [`SCOPE_POLICY.md`](./SCOPE_POLICY.md)).
 
 ## 3. Quantitative Evaluation & Baseline Comparison

@@ -244,7 +244,7 @@ test('4. End-to-end grounded biology Q&A, conversation saving, safe restoration,
   });
   assert.equal(blocked.ok, false);
   assert.equal(blocked.statusCode, 403);
-  assert.ok(blocked.safeAlternative?.includes('Safe educational alternative'));
+  assert.ok(blocked.safeAlternative?.includes('Safe research alternative'));
 
   // Error handling: empty question rejected with 400
   const empty = await runAuthenticatedBiologyQA(store, {

@@ -5,7 +5,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   return NextResponse.json({
-    project: 'Nesteir — Educational Human Single-Cell & Multi-Cell Foundation Model',
+    project: 'Nesteir — Human Single-Cell & Multi-Cell Biology Research Assistant',
     safety_layers: [
       '1. Role-based access control & strict task allowlist',
       '2. Metadata safety filter (Homo sapiens, normal tissue, de-identified only)',
@@ -16,7 +16,7 @@ export async function GET() {
     allowed_uses: [
       'Cell-type classification on healthy human single-cell data',
       'Multi-cell healthy tissue composition analysis',
-      'Gene expression pattern learning & research education',
+      'Gene expression pattern analysis & non-clinical biological research',
     ],
     forbidden_uses: [
       'Pathogen design or enhancement',

@@ -1,6 +1,6 @@
 # Model Card — SingleCellTransformer-Edu (Track A)
 
-*Auto-generated on 2026-12-03 09:27 UTC by `generate_model_card.py`.*
+*Auto-generated on 2026-12-04 08:13 UTC by `generate_model_card.py`.*
 
 ## 1. Model Details
 - **Model Name:** `SingleCellTransformer-Edu (Track A)`
@@ -9,7 +9,7 @@
 - **Dataset Attribution:** 10x Genomics Healthy Human PBMC / Tabula Sapiens (CC-BY-4.0)
 
 ## 2. Intended & Out-of-Scope Uses
-- **Intended Use:** Educational cell-type classification and gene expression pattern analysis on public, de-identified healthy human single-cell RNA-seq data.
+- **Intended Use:** Non-clinical scientific research cell-type classification and gene expression pattern analysis on public, de-identified healthy human single-cell RNA-seq data.
 - **Strictly Prohibited:** Clinical diagnosis, identifiable patient records, pathogen design or enhancement, toxin production, or any biosecurity-sensitive task (see [`SCOPE_POLICY.md`](./SCOPE_POLICY.md)).
 
 ## 3. Quantitative Evaluation & Baseline Comparison

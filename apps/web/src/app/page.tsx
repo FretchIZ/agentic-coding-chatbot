@@ -125,7 +125,7 @@ export default async function HomePage() {
                 style={{ borderColor: '#D5DDE2' }}
               >
                 <Dna className="h-3.5 w-3.5" />
-                Educational Human-Cell &amp; Genomics Platform
+                Human-Cell &amp; Genomics Research Platform
               </div>
               <h1 className="mb-5 text-4xl sm:text-5xl font-bold tracking-[-0.025em] leading-[1.08] text-[#14202B]">
                 Human Chromosomes, Single-Cell &amp; Multi-Cell Biology — Built Safely.
@@ -241,7 +241,7 @@ export default async function HomePage() {
         className="border-t bg-white py-6 text-center text-xs text-[#4A5866]"
         style={{ borderColor: '#D5DDE2' }}
       >
-        Nesteir &mdash; Educational Human Single-Cell &amp; Multi-Cell Biology • Email verified at signup • Healthy Human Data Scope Only
+        Nesteir &mdash; Scientific Human Single-Cell &amp; Multi-Cell Biology Research Assistant • Email verified at signup • Healthy Human Data Scope Only
       </footer>
     </div>
   );

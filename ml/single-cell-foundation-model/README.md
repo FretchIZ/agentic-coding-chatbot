@@ -1,4 +1,4 @@
-# Educational Single-Cell Foundation Model (Human-Cell Biology)
+# Human Single-Cell Foundation Model (Research Pipeline)
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/FretchIZ/nesteir/blob/main/ml/single-cell-foundation-model/notebooks/track_a_colab_t4_walkthrough.ipynb)
 

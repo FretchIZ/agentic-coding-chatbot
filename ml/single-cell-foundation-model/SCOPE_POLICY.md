@@ -1,16 +1,16 @@
 # One-Page Scope & Acceptable-Use Policy
 
-**Project:** Educational Single-Cell Foundation Model (General Human-Cell Biology)  
+**Project:** Nesteir Single-Cell Foundation Model (Human-Cell Biology Research)  
 **Version:** 1.0  
-**Owner:** Educational ML Research Team  
+**Owner:** Computational Biology ML Research Team  
 
 ---
 
 ## 1. Purpose & Allowed Uses
-This model and codebase are built strictly for **educational and non-clinical research** in general human single-cell biology:
+This model and codebase are built strictly for **non-clinical scientific research** in general human single-cell biology:
 - **Cell-type classification** on healthy or general-tissue human single-cell RNA-seq data.
-- **Gene expression pattern learning** (masked gene modeling and representation analysis).
-- **Research education** on Transformer architectures, leakage-free data splits, fairness evaluation, and responsible AI deployment.
+- **Gene expression pattern analysis** (masked gene modeling and representation analysis).
+- **Computational biology research** on Transformer architectures, leakage-free data splits, fairness evaluation, and responsible AI deployment.
 
 ## 2. Strictly Forbidden Uses
 This system **must not** be used for, adapted to, or evaluated on:

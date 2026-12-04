@@ -250,8 +250,8 @@ export async function runAuthenticatedBiologyQA(
       error: safety.reason,
       safeAlternative:
         safety.category === 'clinical'
-          ? 'Safe educational alternative: You can ask how a biological pathway, biomarker, or immune mechanism works in general human biology.'
-          : 'Safe educational alternative: You can ask about general human cell biology, immune cell marker genes, evolutionary ecology, or how public single-cell datasets are analyzed safely.',
+          ? 'Safe research alternative: You can query how a biological pathway, biomarker, or immune mechanism operates in healthy human biology.'
+          : 'Safe research alternative: You can query healthy human cell biology, immune cell marker genes, evolutionary genomics, or how public single-cell datasets are analyzed safely.',
       agentTrace,
     };
   }
@@ -259,7 +259,7 @@ export async function runAuthenticatedBiologyQA(
     agent: 'safety',
     label: 'Safety & Scope Agent',
     status: 'passed',
-    detail: 'Healthy-human educational biology scope verified.',
+    detail: 'Healthy-human biology research scope verified.',
   });
 
   const level = input.level ?? 'intermediate';

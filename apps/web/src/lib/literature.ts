@@ -263,7 +263,7 @@ export function verifyCitations(answerText: string, retrieved: RetrievedPaper[])
   if (warnings.length > 0) {
     uncertaintyNote = warnings.join(' ');
   } else if (retrieved.length === 0) {
-    uncertaintyNote = 'No peer-reviewed publications were retrieved for this query; treat this response as general educational context and verify against primary literature.';
+    uncertaintyNote = 'No peer-reviewed publications were retrieved for this query; verify any claims directly against primary scientific literature.';
   } else if (verifiedCitations.length === 0) {
     uncertaintyNote = 'Sources were retrieved, but no explicit PMID/DOI tags were matched in the answer; verify details in the linked literature.';
   } else {

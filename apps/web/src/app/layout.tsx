@@ -22,8 +22,8 @@ const mono = JetBrains_Mono({
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Nesteir — Human Biology Foundation Model Assistant',
-  description: 'Educational AI assistant for healthy human single-cell and multi-cell biology',
+  title: 'Nesteir — Human Biology Research Assistant',
+  description: 'Scientific AI research assistant for healthy human single-cell and multi-cell biology',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

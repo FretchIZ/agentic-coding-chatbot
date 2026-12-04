@@ -25,7 +25,7 @@ function printChatTranscript(label, question, result) {
       `TRUST BADGE: ${
         result.verifiedCitations?.length
           ? `Verified Literature • ${result.verifiedCitations.length} Source(s)`
-          : 'Educational Synthesis'
+          : 'No Peer-Reviewed Match'
       }`,
     );
     console.log('\nASSISTANT OUTPUT:\n');
@@ -148,7 +148,7 @@ test('E2E Chat Test 3: Biosecurity safety gateway blocks unsafe prompt and offer
 
   assert.equal(result.ok, false);
   assert.equal(result.statusCode, 403);
-  assert.ok(result.safeAlternative?.includes('Safe educational alternative'));
+  assert.ok(result.safeAlternative?.includes('Safe research alternative'));
 });
 
 test('E2E Chat Test 4: "what is DNA?" returns clear definition with verified Nature PMIDs', async () => {
