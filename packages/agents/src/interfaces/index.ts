@@ -8,7 +8,35 @@ export interface Task {
   files?: string[];
 }
 
-export type TaskType = 'code' | 'review' | 'test' | 'search' | 'plan' | 'research' | 'memory';
+export type TaskType =
+  | 'code'
+  | 'review'
+  | 'test'
+  | 'search'
+  | 'plan'
+  | 'research'
+  | 'memory'
+  | 'triage'
+  | 'spec'
+  | 'verify'
+  | 'ship'
+  | 'monitor';
+
+export type DefaultTaskLifecycleStage =
+  | 'new_work_assigned'
+  | 'triage'
+  | 'spec_writing'
+  | 'implementation'
+  | 'verification_computer_use'
+  | 'code_review'
+  | 'ship'
+  | 'monitor_usage';
+
+export interface LifecycleStageDefinition {
+  stage: DefaultTaskLifecycleStage;
+  label: string;
+  taskType: TaskType;
+}
 
 export type AgentStatus = 'idle' | 'running' | 'paused' | 'error';
 
@@ -36,4 +64,6 @@ export interface AgentConfig {
   timeout?: number;
   model?: string;
   temperature?: number;
+  enforceDefaultLifecycle?: boolean;
 }
+

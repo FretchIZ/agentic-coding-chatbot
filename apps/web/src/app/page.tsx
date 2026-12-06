@@ -100,6 +100,12 @@ export default async function HomePage() {
               Chat
             </Link>
             <Link
+              href="/dashboard"
+              className="rounded-lg px-3 py-1.5 text-sm font-medium text-[#4A5866] transition-colors hover:text-[#14202B]"
+            >
+              Usage Monitor
+            </Link>
+            <Link
               href="/sign-in"
               className="rounded-lg px-3 py-1.5 text-sm font-medium text-[#14202B] transition-colors hover:bg-[#EEF2F4]"
             >

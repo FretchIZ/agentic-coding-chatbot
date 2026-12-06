@@ -7,6 +7,7 @@ import {
 } from '@/lib/bioscholar-store';
 import { runAuthenticatedBiologyQA } from '@/lib/bioscholar-workflow';
 import { checkRateLimit } from '@/lib/rate-limit';
+import { recordQueryUsage } from '@/lib/usage-monitor';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -40,6 +41,7 @@ async function seedPriorHistoryIfEmpty(
 }
 
 export async function POST(req: Request) {
+  const startedAt = Date.now();
   const store = getBioScholarStore();
   const auth = await authenticateRequest(store, req);
 
@@ -134,7 +136,18 @@ export async function POST(req: Request) {
           },
         );
 
+        const latencyMs = Date.now() - startedAt;
+
         if (!result.ok) {
+          recordQueryUsage({
+            endpoint: 'stream',
+            question,
+            latencyMs,
+            statusCode: result.statusCode,
+            outcome: result.statusCode === 403 ? 'safety_refusal' : 'error',
+            agentStepsExecuted: result.agentTrace?.length ?? 0,
+            isGuest: !auth,
+          });
           if (result.statusCode === 403) {
             sendEvent('refusal', {
               statusCode: result.statusCode,
@@ -149,13 +162,35 @@ export async function POST(req: Request) {
             });
           }
         } else {
+          const modelStreamed =
+            Boolean(process.env.NESTEIR_MODEL_URL) && !result.usedFallbackSynthesis;
+          recordQueryUsage({
+            endpoint: 'stream',
+            question,
+            latencyMs,
+            statusCode: 200,
+            outcome: result.trustLevel || 'verified',
+            citationsCount: result.verifiedCitations?.length ?? 0,
+            agentStepsExecuted: result.agentTrace?.length ?? 0,
+            modelStreamed,
+            usedFallbackSynthesis: Boolean(result.usedFallbackSynthesis),
+            isGuest: !auth,
+          });
           sendEvent('done', {
             ...result,
             isGuest: !auth,
-            modelStreamed: Boolean(process.env.NESTEIR_MODEL_URL) && !result.usedFallbackSynthesis,
+            modelStreamed,
           });
         }
       } catch (err) {
+        recordQueryUsage({
+          endpoint: 'stream',
+          question,
+          latencyMs: Date.now() - startedAt,
+          statusCode: 500,
+          outcome: 'error',
+          isGuest: !auth,
+        });
         console.error('[api/bioscholar/stream] Stream error:', err);
         sendEvent('error', {
           error: 'An unexpected error occurred while streaming your biology answer.',

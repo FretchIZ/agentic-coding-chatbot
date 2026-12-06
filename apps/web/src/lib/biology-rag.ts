@@ -60,7 +60,7 @@ export const CURATED_BIOLOGY_CORPUS: BiologyRAGChunk[] = [
   },
   {
     chunkId: 'human-genome-chromosomes-2001',
-    topic: 'human dna genome chromosomes',
+    topic: 'dna human dna genome chromosomes deoxyribonucleic nucleic hereditary',
     pmid: '11237011',
     doi: '10.1038/35057062',
     title: 'Initial sequencing and analysis of the human genome',
@@ -116,7 +116,7 @@ export const CURATED_BIOLOGY_CORPUS: BiologyRAGChunk[] = [
   },
   {
     chunkId: 'cell-cycle-mitosis-tp53-1999',
-    topic: 'cell cycle mitosis meiosis tp53 p53 tumor suppressor checkpoint apoptosis',
+    topic: 'cell cycle grow growth divide division proliferation biosynthesis mitosis meiosis tp53 p53 tumor suppressor checkpoint apoptosis',
     pmid: '10491298',
     doi: '10.1038/43606',
     title: 'The p53 tumor suppressor pathway and cell cycle checkpoints',
@@ -126,7 +126,7 @@ export const CURATED_BIOLOGY_CORPUS: BiologyRAGChunk[] = [
     publicationType: 'review',
     url: 'https://pubmed.ncbi.nlm.nih.gov/10491298/',
     retracted: false,
-    text: 'Eukaryotic cells divide via the cell cycle (G1, S DNA synthesis, G2, and M mitosis phases) regulated by cyclins, cyclin-dependent kinases (CDKs), and checkpoints. The TP53 (p53) tumor suppressor responds to DNA damage by halting cell-cycle progression via p21 or triggering programmed cell death (apoptosis) to preserve genomic stability.',
+    text: 'During G1 and G2 interphase, eukaryotic cells grow by synthesizing proteins, lipids, and organelles, replicate DNA in S phase, and divide via mitosis (M phase) regulated by cyclins, cyclin-dependent kinases (CDKs), and checkpoints. The TP53 (p53) tumor suppressor responds to DNA damage by halting cell-cycle progression via p21 or triggering programmed cell death (apoptosis) to preserve genomic stability.',
   },
   {
     chunkId: 'innate-adaptive-immunity-2001',
@@ -144,7 +144,7 @@ export const CURATED_BIOLOGY_CORPUS: BiologyRAGChunk[] = [
   },
   {
     chunkId: 'epigenetics-chromatin-2007',
-    topic: 'epigenetics chromatin histone methylation acetylation gene regulation',
+    topic: 'epigenetics chromatin histone methylation acetylation gene regulation cell specialization specialize differentiate differentiation lineage identity',
     pmid: '17320507',
     doi: '10.1016/j.cell.2007.02.006',
     title: 'The mammalian epigenome and chromatin regulation',
@@ -154,7 +154,7 @@ export const CURATED_BIOLOGY_CORPUS: BiologyRAGChunk[] = [
     publicationType: 'review',
     url: 'https://pubmed.ncbi.nlm.nih.gov/17320507/',
     retracted: false,
-    text: 'Epigenetics regulates gene expression without altering the underlying DNA sequence through DNA cytosine methylation (CpG islands), histone tail acetylation and methylation, nucleosome remodeling, and non-coding RNAs, enabling cells with identical genomes to maintain stable tissue-specific identities.',
+    text: 'Human cells specialize (differentiate) into distinct tissues without altering their underlying DNA sequence through epigenetic chromatin regulation—DNA cytosine methylation (CpG islands), histone tail acetylation and methylation, nucleosome remodeling, and lineage-specific transcription factors and non-coding RNAs—enabling cells with identical genomes to maintain stable specialized identities.',
   },
   {
     chunkId: 'insulin-metabolism-2013',
@@ -311,7 +311,7 @@ export const CURATED_BIOLOGY_CORPUS: BiologyRAGChunk[] = [
   },
   {
     chunkId: 'miqe-qpcr-experiment-2009',
-    topic: 'qpcr rt-qpcr pcr experiment controls reference genes miqe amplification',
+    topic: 'qpcr rt-qpcr pcr gene expression controlled experiment controls reference genes miqe amplification',
     pmid: '19246619',
     doi: '10.1373/clinchem.2008.112797',
     title: 'The MIQE guidelines: minimum information for publication of quantitative real-time PCR experiments',
@@ -325,7 +325,7 @@ export const CURATED_BIOLOGY_CORPUS: BiologyRAGChunk[] = [
   },
   {
     chunkId: 'deseq2-rnaseq-statistics-2014',
-    topic: 'deseq2 rna-seq differential expression experiment statistics fdr replicates fold change',
+    topic: 'deseq2 rna-seq gene expression differential expression controlled experiment controls statistics fdr replicates fold change',
     pmid: '25516281',
     doi: '10.1186/s13059-014-0550-8',
     title: 'Moderated estimation of fold change and dispersion for RNA-seq data with DESeq2',
@@ -427,6 +427,13 @@ const BIO_ALIASES: Record<string, string[]> = {
   'dnabert-2': ['dnabert2'],
   'mrna': ['rna'],
   'krebs': ['citric', 'mitochondria'],
+  'specialize': ['differentiation', 'epigenetic', 'lineage'],
+  'specialization': ['differentiation', 'epigenetic', 'lineage'],
+  'differentiate': ['differentiation', 'epigenetic', 'specialize'],
+  'grow': ['growth', 'proliferation'],
+  'divide': ['division', 'mitosis'],
+  'energy': ['atp', 'mitochondria'],
+  'controlled': ['control'],
 };
 
 function stemBioToken(t: string): string {
@@ -548,7 +555,25 @@ export function retrieveBiologyPassages(
 
   scored.sort((a, b2) => b2.rawScore - a.rawScore);
 
-  return scored.slice(0, topK).map((s) => ({
+  const GENERIC_FILLER = new Set([
+    'human',
+    'cell',
+    'living',
+    'inside',
+    'body',
+    'system',
+    'study',
+    'biology',
+    'biological',
+  ]);
+  const hasSpecificMatch = scored.some((s) =>
+    s.matchedTerms.some((t) => !GENERIC_FILLER.has(t)),
+  );
+  const effectiveScored = hasSpecificMatch
+    ? scored.filter((s) => s.matchedTerms.some((t) => !GENERIC_FILLER.has(t)))
+    : scored;
+
+  return effectiveScored.slice(0, topK).map((s) => ({
     chunk: corpus[s.idx],
     score: Number((s.rawScore / (s.rawScore + 2.5)).toFixed(4)),
     rawScore: Number(s.rawScore.toFixed(4)),

@@ -39,9 +39,9 @@ interface Props {
 
 function cleanFrontendBubbleText(raw: string): string {
   if (!raw) return '';
-  let text = raw
-    // Erase rigid template sections from frontend display
-    .replace(/\n*###\s*Experimental Design\s*&\s*Controls[\s\S]*?(?=\n###\s|$)/gi, '')
+  const text = raw
+    // Strip rigid section headers while preserving experimental design bullets when requested
+    .replace(/^###\s*Experimental Design\s*&\s*Controls\s*$/gim, '')
     .replace(/\n*###\s*Key Evidence[\s\S]*?(?=\n###\s|$)/gi, '')
     .replace(/\n*###\s*Limitations\s*&\s*Verification[\s\S]*?(?=\n###\s|$)/gi, '')
     .replace(/^###\s*Direct Summary\s*$/gim, '')
@@ -60,6 +60,19 @@ function cleanFrontendBubbleText(raw: string): string {
 
 function formatExportText(msg: ChatMessage): string {
   return cleanFrontendBubbleText(msg.content);
+}
+
+function reportClientInteraction(
+  action: 'like' | 'dislike' | 'copy' | 'regenerate' | 'download' | 'share',
+  conversationId?: string | null,
+): void {
+  fetch('/api/telemetry/usage', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, ...(conversationId ? { conversationId } : {}) }),
+  }).catch(() => {
+    // Telemetry is strictly non-blocking
+  });
 }
 
 export default function ChatInterface({
@@ -285,6 +298,7 @@ export default function ChatInterface({
     for (let j = assistantIndex - 1; j >= 0; j--) {
       if (messages[j]?.role === 'user') {
         const question = messages[j].content;
+        reportClientInteraction('regenerate', conversation?.id);
         setMessages((prev) => prev.filter((_, idx) => idx !== assistantIndex));
         if (conversation?.id && onUpdateMessages) {
           onUpdateMessages(
@@ -308,8 +322,13 @@ export default function ChatInterface({
 
     const current = messages[index]?.feedback;
     const next = current === value ? null : value;
-    if (next === 'like') toast.success('Marked as helpful');
-    else if (next === 'dislike') toast('Feedback recorded');
+    if (next === 'like') {
+      reportClientInteraction('like', conversation?.id);
+      toast.success('Marked as helpful');
+    } else if (next === 'dislike') {
+      reportClientInteraction('dislike', conversation?.id);
+      toast('Feedback recorded');
+    }
 
     setMessages(applyToggle);
     if (conversation?.id && onUpdateMessages) {
@@ -594,6 +613,7 @@ export default function ChatInterface({
                             onClick={async () => {
                               try {
                                 await navigator.clipboard.writeText(formatExportText(msg));
+                                reportClientInteraction('copy', conversation?.id);
                                 toast.success('Copied with citations');
                               } catch {
                                 toast.error('Unable to copy to clipboard.');
@@ -645,6 +665,7 @@ export default function ChatInterface({
                             aria-label="Download"
                             title="Download"
                             onClick={() => {
+                              reportClientInteraction('download', conversation?.id);
                               const blob = new Blob([formatExportText(msg)], {
                                 type: 'text/plain',
                               });
@@ -665,6 +686,7 @@ export default function ChatInterface({
                             title="Share"
                             onClick={async () => {
                               const text = formatExportText(msg);
+                              reportClientInteraction('share', conversation?.id);
                               try {
                                 if (navigator.share) await navigator.share({ text });
                                 else {

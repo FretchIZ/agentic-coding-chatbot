@@ -244,15 +244,26 @@ function extractCompleteSentences(text: string, query: string, maxSentences = 2)
 }
 
 /**
- * Resolve short or pronoun-based follow-up questions ("How does it work?") using the prior user turn.
+ * Resolve referential or elliptical follow-up questions ("How does it work?", "What about controls?")
+ * using the prior user turn, while NEVER polluting standalone new-topic queries (e.g. "DNA", "ATP").
  */
-function expandFollowUpQuery(
+export function expandFollowUpQuery(
   question: string,
   priorTurns: Array<{ role: 'user' | 'assistant'; content: string }>,
 ): string {
-  const domainToks = tokenizeForRAG(question);
-  const hasPronoun = /\b(it|its|they|their|them|this|that|these|those)\b/i.test(question);
-  if (domainToks.length >= 4 && !hasPronoun) return question;
+  const trimmed = question.trim();
+  if (!trimmed || priorTurns.length === 0) return question;
+
+  const domainToks = tokenizeForRAG(trimmed);
+  const hasPronoun = /\b(it|its|they|their|them|this|that|these|those)\b/i.test(trimmed);
+  const isEllipticalFollowUp =
+    /^(what\s+about|how\s+about|and\s+(in|for|what|how|when|why)|why\b|how\s+so\b|elaborate|explain\s+more|more\s+detail|tell\s+me\s+more|give\s+(me\s+)?an?\s+example|what\s+are\s+the\s+(controls|limitations|replicates|markers|steps|phases)|controls\??$|limitations\??$|replicates\??$|examples\??$)/i.test(
+      trimmed,
+    );
+
+  if (domainToks.length >= 1 && !hasPronoun && !isEllipticalFollowUp) {
+    return question;
+  }
 
   const lastUserTurn = [...priorTurns].reverse().find((t) => t.role === 'user');
   if (!lastUserTurn) return question;
@@ -488,6 +499,49 @@ function buildEvidenceGroundedFallback(
   const topId = top.pmid ? `PMID:${top.pmid}` : `DOI:${top.doi}`;
   const leadSummary = extractCompleteSentences(top.abstractText, question, 2);
 
+  const NON_FACET_TERMS = new Set([
+    'human',
+    'cell',
+    'living',
+    'inside',
+    'body',
+    'system',
+    'study',
+    'design',
+    'experiment',
+    'experimental',
+    'control',
+    'controlled',
+    'biology',
+  ]);
+  const qTerms = Array.from(new Set(tokenizeForRAG(question)));
+  const facetTerms = qTerms.filter((t) => !NON_FACET_TERMS.has(t));
+  const coveredTerms = new Set(tokenizeForRAG(`${top.title} ${top.abstractText}`));
+  const summaryParagraphs: string[] = [`${leadSummary} (${topId})`];
+
+  for (const cand of nonRetracted.slice(1, 3)) {
+    const candId = cand.pmid ? `PMID:${cand.pmid}` : `DOI:${cand.doi}`;
+    const candToks = new Set(tokenizeForRAG(`${cand.title} ${cand.abstractText}`));
+    const uncoveredHits = facetTerms.filter((t) => !coveredTerms.has(t) && candToks.has(t));
+    const isComplementaryBroadTopic =
+      summaryParagraphs.length < 2 &&
+      facetTerms.length >= 1 &&
+      facetTerms.length <= 2 &&
+      facetTerms.every((t) => candToks.has(t));
+
+    if (uncoveredHits.length > 0 || isComplementaryBroadTopic) {
+      const candSentences = extractCompleteSentences(
+        cand.abstractText,
+        uncoveredHits.length > 0 ? uncoveredHits.join(' ') : question,
+        isComplementaryBroadTopic ? 1 : 2,
+      );
+      if (candSentences && candSentences !== leadSummary) {
+        summaryParagraphs.push(`${candSentences} (${candId})`);
+        for (const tok of candToks) coveredTerms.add(tok);
+      }
+    }
+  }
+
   const supporting = nonRetracted.slice(0, 3).map((p, idx) => {
     const idTag = p.pmid ? `PMID:${p.pmid}` : `DOI:${p.doi}`;
     const typeLabel =
@@ -507,7 +561,7 @@ function buildEvidenceGroundedFallback(
     '### Direct Summary',
     'Structured summary grounded in verified peer-reviewed literature:',
     '',
-    `${leadSummary} (${topId})`,
+    summaryParagraphs.join('\n\n'),
     ...experimentBlock,
     '',
     '### Key Evidence',
@@ -724,7 +778,10 @@ export async function runAuthenticatedBiologyQA(
       .filter((p) => {
         const specificMatches = p.matchedTerms.filter((t) => !GENERIC_BIO_TERMS.has(t));
         const coverage = qTerms.length > 0 ? p.matchedTerms.length / qTerms.length : 0;
-        return specificMatches.length >= 2 || (specificMatches.length >= 1 && coverage >= 0.4);
+        return (
+          specificMatches.length >= 2 ||
+          (specificMatches.length >= 1 && (coverage >= 0.3 || p.score >= 0.35))
+        );
       })
       .map((p) => ({
         paper: { ...p.chunk, abstractText: p.chunk.text } as RetrievedPaper,

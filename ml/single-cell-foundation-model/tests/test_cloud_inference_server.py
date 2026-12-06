@@ -10,13 +10,13 @@ try:
     from fastapi.testclient import TestClient
     from cloud_inference_server import create_inference_app
     HAS_FASTAPI = True
-except ImportError:
+except (ImportError, RuntimeError):
     HAS_FASTAPI = False
     TestClient = None  # type: ignore
     create_inference_app = None  # type: ignore
 
 
-@unittest.skipUnless(HAS_FASTAPI, "FastAPI not installed in stdlib-only CI")
+@unittest.skipUnless(HAS_FASTAPI, "FastAPI/TestClient not installed in stdlib-only CI")
 class TestCloudInferenceServer(unittest.TestCase):
     def setUp(self) -> None:
         self._old_token = os.environ.get("NESTEIR_MODEL_TOKEN")
