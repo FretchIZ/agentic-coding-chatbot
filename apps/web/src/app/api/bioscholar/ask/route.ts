@@ -3,6 +3,7 @@ import { authenticateRequest } from '@/lib/bioscholar-auth';
 import { getBioScholarStore, MemoryBioScholarStore, type BioScholarStore } from '@/lib/bioscholar-store';
 import { runAuthenticatedBiologyQA } from '@/lib/bioscholar-workflow';
 import { checkRateLimit } from '@/lib/rate-limit';
+import { recordQueryUsage } from '@/lib/usage-monitor';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -28,6 +29,7 @@ async function seedPriorHistoryIfEmpty(
 }
 
 export async function POST(req: Request) {
+  const startedAt = Date.now();
   const store = getBioScholarStore();
   const auth = await authenticateRequest(store, req);
 
@@ -58,8 +60,6 @@ export async function POST(req: Request) {
     const level =
       body?.level === 'beginner' || body?.level === 'advanced' ? body.level : 'intermediate';
 
-    // Guest mode: run the exact same 4-agent safety + Hybrid RAG + citation verification
-    // inside an ephemeral isolated store seeded with bounded turn history for follow-ups.
     if (!auth) {
       const guestStore = new MemoryBioScholarStore();
       const guestConv = await guestStore.createConversation('guest', question.slice(0, 60) || 'Guest Session');
@@ -69,6 +69,22 @@ export async function POST(req: Request) {
         conversationId: guestConv.id,
         question,
         level,
+      });
+
+      recordQueryUsage({
+        endpoint: 'ask',
+        question,
+        latencyMs: Date.now() - startedAt,
+        statusCode: result.statusCode,
+        outcome: !result.ok
+          ? result.statusCode === 403
+            ? 'safety_refusal'
+            : 'error'
+          : result.trustLevel || 'verified',
+        citationsCount: result.verifiedCitations?.length ?? 0,
+        agentStepsExecuted: result.agentTrace?.length ?? 0,
+        usedFallbackSynthesis: Boolean(result.usedFallbackSynthesis),
+        isGuest: true,
       });
 
       if (!result.ok) {
@@ -107,6 +123,22 @@ export async function POST(req: Request) {
       level,
     });
 
+    recordQueryUsage({
+      endpoint: 'ask',
+      question,
+      latencyMs: Date.now() - startedAt,
+      statusCode: result.statusCode,
+      outcome: !result.ok
+        ? result.statusCode === 403
+          ? 'safety_refusal'
+          : 'error'
+        : result.trustLevel || 'verified',
+      citationsCount: result.verifiedCitations?.length ?? 0,
+      agentStepsExecuted: result.agentTrace?.length ?? 0,
+      usedFallbackSynthesis: Boolean(result.usedFallbackSynthesis),
+      isGuest: false,
+    });
+
     if (!result.ok) {
       return NextResponse.json(
         { error: result.error, safeAlternative: result.safeAlternative, agentTrace: result.agentTrace },
@@ -116,6 +148,14 @@ export async function POST(req: Request) {
 
     return NextResponse.json(result, { status: 200 });
   } catch (err) {
+    recordQueryUsage({
+      endpoint: 'ask',
+      question: typeof body?.question === 'string' ? body.question : '',
+      latencyMs: Date.now() - startedAt,
+      statusCode: 500,
+      outcome: 'error',
+      isGuest: !auth,
+    });
     console.error('[api/bioscholar/ask] Unexpected error:', err);
     return NextResponse.json(
       { error: 'An unexpected server error occurred while verifying your biology query.' },

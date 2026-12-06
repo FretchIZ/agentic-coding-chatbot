@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Settings } from 'lucide-react';
+import { Activity, Settings } from 'lucide-react';
 import { SidebarHeader } from './SidebarHeader';
 import { NewChatButton } from './NewChatButton';
 import { SearchChatsButton } from './SearchChatsButton';
@@ -78,6 +78,13 @@ export function AppSidebar({
       </div>
 
       <div className="space-y-0.5 px-3 pb-2">
+        <NavigationItem
+          icon={Activity}
+          label="Usage Monitor"
+          collapsed={collapsed}
+          href="/dashboard"
+          onClick={() => onNavigate?.()}
+        />
         <NavigationItem
           icon={Settings}
           label="Settings"

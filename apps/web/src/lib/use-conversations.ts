@@ -37,6 +37,16 @@ function getStorageKey(scopeId: string): string {
 
 function cleanPreviewText(raw: string): string {
   return (raw || '')
+    .replace(/^###\s*Direct Summary\s*$/gim, '')
+    .replace(
+      /^(Structured summary grounded in verified peer-reviewed literature|Plain-language overview based on verified peer-reviewed sources|Technical evidence synthesis from retrieved primary & review literature):\s*$/gim,
+      '',
+    )
+    .replace(
+      /\n*###\s*(?:Experimental Design\s*&\s*Controls|Key Evidence|Limitations\s*&\s*Verification)[\s\S]*$/gi,
+      '',
+    )
+    .replace(/\s*\(\s*(?:PMID|DOI)\s*:[^)]+\)/gi, '')
     .replace(/^#+\s+/gm, '')
     .replace(/[*_`>-]/g, '')
     .replace(/\s+/g, ' ')

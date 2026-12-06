@@ -1,8 +1,26 @@
-import type { Agent, AgentConfig, AgentResult, Task } from '../interfaces';
+import type {
+  Agent,
+  AgentConfig,
+  AgentResult,
+  DefaultTaskLifecycleStage,
+  LifecycleStageDefinition,
+  Task,
+} from '../interfaces';
 import type { AgentEvent } from '../types';
 import { createLogger } from '@codeagent/telemetry';
 
 const log = createLogger('AgentManager');
+
+export const DEFAULT_TASK_LIFECYCLE: readonly LifecycleStageDefinition[] = [
+  { stage: 'new_work_assigned', label: 'New work assigned', taskType: 'research' },
+  { stage: 'triage', label: 'Triage', taskType: 'search' },
+  { stage: 'spec_writing', label: 'Spec Writing', taskType: 'plan' },
+  { stage: 'implementation', label: 'Implementation', taskType: 'code' },
+  { stage: 'verification_computer_use', label: 'Verification (Computer Use)', taskType: 'test' },
+  { stage: 'code_review', label: 'Code review', taskType: 'review' },
+  { stage: 'ship', label: 'Ship', taskType: 'ship' },
+  { stage: 'monitor_usage', label: 'Monitor Usage of my building', taskType: 'monitor' },
+] as const;
 
 export type AgentEventCallback = (event: AgentEvent) => void;
 
@@ -13,8 +31,26 @@ export class AgentManager {
   private config: AgentConfig;
 
   constructor(config: AgentConfig = {}) {
-    this.config = config;
+    this.config = { enforceDefaultLifecycle: true, ...config };
   }
+
+  buildDefaultLifecycleTasks(baseTask: Pick<Task, 'id' | 'title' | 'description' | 'priority' | 'context' | 'files'>): Task[] {
+    return DEFAULT_TASK_LIFECYCLE.map((step, idx) => ({
+      id: `${baseTask.id}__stage_${idx + 1}_${step.stage}`,
+      title: `[${idx + 1}/8 ${step.label}] ${baseTask.title}`,
+      description: baseTask.description,
+      type: step.taskType,
+      priority: baseTask.priority,
+      files: baseTask.files,
+      context: {
+        ...(baseTask.context || {}),
+        lifecycleStage: step.stage as DefaultTaskLifecycleStage,
+        lifecycleOrder: idx + 1,
+        lifecycleTotal: DEFAULT_TASK_LIFECYCLE.length,
+      },
+    }));
+  }
+
 
   register(agent: Agent): void {
     this.agents.set(agent.id, agent);
